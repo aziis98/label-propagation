@@ -1,0 +1,325 @@
+{
+  "check1_scale_anisotropy": {
+    "status": "PASS",
+    "feature_stats": {
+      "raw": {
+        "x_m": {
+          "min": -7686.776900179842,
+          "max": 7684.0679415606355,
+          "mean": 37.02752317764859,
+          "std": 3720.4131121977143,
+          "median": -1108.1093503574798,
+          "iqr": 7364.376642132544,
+          "var_share": 0.5474676911609138
+        },
+        "y_m": {
+          "min": -7236.841631358028,
+          "max": 7761.808831950366,
+          "mean": 1977.9323655078797,
+          "std": 3382.2280647547773,
+          "median": 2843.905437561662,
+          "iqr": 3536.311415331858,
+          "var_share": 0.452461821389482
+        },
+        "v_ms": {
+          "min": 0.0,
+          "max": 33.56186675826603,
+          "mean": 3.991827359797691,
+          "std": 4.460423106677846,
+          "median": 2.290582213439024,
+          "iqr": 4.483088334165323,
+          "var_share": 7.869158186278618e-07
+        },
+        "a_ms2": {
+          "min": -10.99881222937714,
+          "max": 13.037343716966664,
+          "mean": -0.004635524592616435,
+          "std": 0.8023238650668713,
+          "median": -0.0008010567772575129,
+          "iqr": 0.42531175944729127,
+          "var_share": 2.5461007369528593e-08
+        },
+        "dtheta_rad": {
+          "min": 0.0,
+          "max": 3.141592653589793,
+          "mean": 0.3726994313586037,
+          "std": 0.5708355957697564,
+          "median": 0.15033275447912153,
+          "iqr": 0.39792044482008787,
+          "var_share": 1.288837770985842e-08
+        },
+        "z_m": {
+          "min": -33.8328,
+          "max": 479.7552,
+          "mean": 46.85952395967003,
+          "std": 41.96724530488091,
+          "median": 45.72,
+          "iqr": 31.790640000000003,
+          "var_share": 6.966218440057394e-05
+        }
+      },
+      "std": {
+        "x_m": {
+          "min": -2.0760609616266286,
+          "max": 2.055427767768983,
+          "mean": 2.2924935195926237e-16,
+          "std": 1.000000000000002,
+          "median": -0.3077983113705018,
+          "iqr": 1.9794513189913712,
+          "var_share": 0.16666666666666752
+        },
+        "y_m": {
+          "min": -2.724468551630331,
+          "max": 1.7100787870323142,
+          "mean": 2.917719024936067e-15,
+          "std": 1.0000000000000009,
+          "median": 0.2560362741584011,
+          "iqr": 1.0455567595168231,
+          "var_share": 0.16666666666666735
+        },
+        "v_ms": {
+          "min": -0.8949436554172177,
+          "max": 6.6294247633589,
+          "mean": -2.6051062722643454e-17,
+          "std": 1.0000000000000004,
+          "median": -0.38140891697284923,
+          "iqr": 1.005081407513459,
+          "var_share": 0.16666666666666718
+        },
+        "a_ms2": {
+          "min": -13.702916220581574,
+          "max": 16.25525527708475,
+          "mean": 4.1681700356229526e-17,
+          "std": 1.0000000000000009,
+          "median": 0.004779201993498435,
+          "iqr": 0.5300998486587997,
+          "var_share": 0.1666666666666674
+        },
+        "dtheta_rad": {
+          "min": -0.652901525624077,
+          "max": 4.850596638945398,
+          "mean": -1.7297905647835253e-15,
+          "std": 0.9999999999999949,
+          "median": -0.3895459192232513,
+          "iqr": 0.6970841478158013,
+          "var_share": 0.1666666666666653
+        },
+        "z_m": {
+          "min": -1.9227453070474478,
+          "max": 10.31508436866546,
+          "mean": 9.357541729973529e-15,
+          "std": 0.9999999999999897,
+          "median": -0.027152698524558556,
+          "iqr": 0.7575107627162352,
+          "var_share": 0.1666666666666652
+        }
+      }
+    },
+    "pairwise_d2_xy_share_raw": 0.9976456112966617,
+    "pairwise_d2_xy_share_std": 0.40772223593083234
+  },
+  "check2_sentinels_and_degrees": {
+    "status": "PASS",
+    "n_nan_inf": 0,
+    "n_sentinel_777": 0,
+    "min_dist_to_neg236_83m": 202.9968,
+    "v_max_ms": 33.56186675826603,
+    "a_abs_max_ms2": 13.037343716966664,
+    "z_min_m": -33.8328,
+    "z_max_m": 479.7552,
+    "geolife_bin_d_med": 2.9557752763622833,
+    "dense_rbf_degrees": {
+      "0.20": {
+        "sigma": 0.5911550552724567,
+        "deg_min": 1.6893770970463936e-63,
+        "deg_median": 13.063262307121954,
+        "deg_max": 120.66783427577327
+      },
+      "0.35": {
+        "sigma": 1.034521346726799,
+        "deg_min": 3.1836926543185295e-21,
+        "deg_median": 71.04149365587682,
+        "deg_max": 322.10565942768585
+      },
+      "0.50": {
+        "sigma": 1.4778876381811417,
+        "deg_min": 9.045576714818355e-11,
+        "deg_median": 204.72116466702556,
+        "deg_max": 556.1884020418556
+      }
+    }
+  },
+  "check3_stationary_and_knn": {
+    "status": "PASS",
+    "master_frac_ds_lt_0_5m": 0.1147571035747021,
+    "master_frac_v_lt_0_1ms": 0.05884509624197984,
+    "stationary_by_class": {
+      "walk": {
+        "frac_ds_lt_0_5m": 0.1636986301369863,
+        "frac_v_lt_0_1ms": 0.06986301369863014
+      },
+      "bike": {
+        "frac_ds_lt_0_5m": 0.09124629080118694,
+        "frac_v_lt_0_1ms": 0.05118694362017804
+      },
+      "bus": {
+        "frac_ds_lt_0_5m": 0.06947227788911156,
+        "frac_v_lt_0_1ms": 0.03674014696058784
+      },
+      "car": {
+        "frac_ds_lt_0_5m": 0.1391304347826087,
+        "frac_v_lt_0_1ms": 0.08260869565217391
+      }
+    },
+    "geolife_bin_near_dup_pairs_lt_1e_6": 4,
+    "geolife_bin_near_dup_pair_frac": 1.6536442184464012e-06,
+    "knn_connectivity_geolife_bin": {
+      "5": {
+        "n_components": 2,
+        "largest_component": 2189,
+        "largest_frac": 0.995,
+        "n_micro_components": 1,
+        "micro_component_sizes": [
+          11
+        ],
+        "isolated_nodes": 0,
+        "n_seedless_components_l10": 1,
+        "n_isolated_unlabeled_l10": 11
+      },
+      "10": {
+        "n_components": 1,
+        "largest_component": 2200,
+        "largest_frac": 1.0,
+        "n_micro_components": 0,
+        "micro_component_sizes": [],
+        "isolated_nodes": 0,
+        "n_seedless_components_l10": 0,
+        "n_isolated_unlabeled_l10": 0
+      }
+    }
+  },
+  "check4_distance_distributions": {
+    "status": "PASS",
+    "datasets": {
+      "Geolife_bin": {
+        "n": 2200,
+        "pairwise_quantiles": {
+          "p1": 0.6394985767811878,
+          "p5": 1.125829068593609,
+          "p25": 2.2034618525412535,
+          "p50": 2.9557728272952315,
+          "p75": 3.801983279982182,
+          "p95": 5.384953994046608,
+          "p99": 8.499083176304406
+        },
+        "d_med": 2.9557728272952315,
+        "d_1nn": {
+          "min": 0.0,
+          "p5": 0.040228722769455834,
+          "median": 0.2577060970568835,
+          "p95": 0.8389868637333548,
+          "max": 7.107112351532954
+        }
+      },
+      "Geolife_4_Balanced": {
+        "n": 4000,
+        "pairwise_quantiles": {
+          "p1": 0.6691631456920676,
+          "p5": 1.1547388316097773,
+          "p25": 2.230798954877108,
+          "p50": 2.9544621910479933,
+          "p75": 3.822914211276279,
+          "p95": 5.4645294408287866,
+          "p99": 7.975150119276752
+        },
+        "d_med": 2.9544621910479933,
+        "d_1nn": {
+          "min": 0.0,
+          "p5": 0.05814575466535932,
+          "median": 0.2586061991546451,
+          "p95": 0.7967977800067747,
+          "max": 6.2134944451086564
+        }
+      },
+      "Geolife_4_Natural_Imbalanced": {
+        "n": 4000,
+        "pairwise_quantiles": {
+          "p1": 0.6487412458180233,
+          "p5": 1.0978302234099886,
+          "p25": 2.1988626724707347,
+          "p50": 2.9168332929689003,
+          "p75": 3.8327134222753676,
+          "p95": 5.540462382517262,
+          "p99": 8.292662000496822
+        },
+        "d_med": 2.9168332929689003,
+        "d_1nn": {
+          "min": 0.0,
+          "p5": 0.0566569814005227,
+          "median": 0.2497470688431807,
+          "p95": 0.7978466359126644,
+          "max": 6.20097972150909
+        }
+      }
+    }
+  },
+  "check5_balance_trajs_overlap": {
+    "status": "PASS",
+    "class_summary": {
+      "walk": {
+        "master_points": 1460,
+        "natural_prop": 0.3023646813233984,
+        "n_trajectories": 27,
+        "traj_len_min": 24,
+        "traj_len_median": 58.0,
+        "traj_len_max": 62,
+        "n_trajectories_ge_5pts": 27
+      },
+      "bike": {
+        "master_points": 1348,
+        "natural_prop": 0.2742844505568552,
+        "n_trajectories": 25,
+        "traj_len_min": 28,
+        "traj_len_median": 58.0,
+        "traj_len_max": 59,
+        "n_trajectories_ge_5pts": 25
+      },
+      "bus": {
+        "master_points": 1497,
+        "natural_prop": 0.3117483068967728,
+        "n_trajectories": 27,
+        "traj_len_min": 13,
+        "traj_len_median": 60.0,
+        "traj_len_max": 61,
+        "n_trajectories_ge_5pts": 27
+      },
+      "car": {
+        "master_points": 1150,
+        "natural_prop": 0.1116025612229736,
+        "n_trajectories": 26,
+        "traj_len_min": 10,
+        "traj_len_median": 52.0,
+        "traj_len_max": 60,
+        "n_trajectories_ge_5pts": 26
+      }
+    },
+    "split_feasibility": {
+      "binary_l80_ok": true,
+      "multiclass_l200_ok": true,
+      "binary_traj_3perclass_L": 309,
+      "binary_traj_3perclass_U": 1891,
+      "multiclass_traj_3perclass_L": 543,
+      "multiclass_traj_3perclass_U": 3457
+    },
+    "spatial_overlap_500m": {
+      "total_occupied_cells_4class": 250,
+      "multiclass_cells_ge2_modes": 80,
+      "frac_cells_multiclass_4class": 0.32,
+      "frac_points_in_multiclass_cells_4class": 0.63006416131989,
+      "geolife_bin_occupied_cells": 174,
+      "geolife_bin_mixed_cells": 14,
+      "geolife_bin_frac_points_in_mixed_cells": 0.35954545454545456
+    }
+  },
+  "elapsed_sec": 2.3954407998826355
+}
