@@ -1,7 +1,7 @@
 [project]
 name = "label-propagation"
 version = "0.1.0"
-description = "Add your description here"
+description = "Harmonic Energy Minimization (Zhu, Ghahramani, Lafferty ICML 2003): Benchmarks, Scale Learning, Sparse k-NN, and Geolife GPS Case Study"
 readme = "README.md"
 authors = [
     { name = "Antonio De Lucreziis", email = "antonio.delucreziis@gmail.com" }

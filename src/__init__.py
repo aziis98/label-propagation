@@ -5,9 +5,11 @@ from src.datasets import (
     make_concentric_circles,
     load_mnist_binary,
     load_mnist_multiclass,
+    load_geolife,
     compute_median_distance,
     sample_stratified_split,
     sample_multiclass_split,
+    sample_trajectory_split,
     generate_nested_splits,
     load_dataset,
 )
@@ -19,9 +21,11 @@ __all__ = [
     "make_concentric_circles",
     "load_mnist_binary",
     "load_mnist_multiclass",
+    "load_geolife",
     "compute_median_distance",
     "sample_stratified_split",
     "sample_multiclass_split",
+    "sample_trajectory_split",
     "generate_nested_splits",
     "load_dataset",
 ]

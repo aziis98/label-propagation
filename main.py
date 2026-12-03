@@ -80,7 +80,17 @@ def main() -> None:
 
     if args.phase in ("appendix", "all"):
         print("\n>>> STARTING APPENDIX 0: Geolife Data Preparation & Kinematic Features...")
-        run_appendix0_geolife_prep()
+        processed_npz = PROJECT_ROOT / "data" / "geolife_processed.npz"
+        try:
+            run_appendix0_geolife_prep()
+        except FileNotFoundError as exc:
+            if processed_npz.exists():
+                print(
+                    f"[INFO] Raw Geolife dataset not found locally ({exc}).\n"
+                    f"[INFO] Reusing existing preprocessed master pool at '{processed_npz}'."
+                )
+            else:
+                raise
         print("\n>>> STARTING APPENDIX 0-BIS: Geolife Anti-Leakage Diagnostic EDA...")
         run_appendix0b_geolife_eda()
         print("\n>>> STARTING APPENDIX 1: Geolife Binary Benchmark (Thresh vs CMN)...")
