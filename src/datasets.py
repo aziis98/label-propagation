@@ -6,11 +6,14 @@ Datasets:
 2. Two Moons
 3. Concentric Circles
 4. MNIST Binary ("1" vs "2")
-(+ loader for future Phase 4: MNIST Multiclass)
+5. MNIST Multiclass (digits 0..9, balanced & imbalanced)
+6. Geolife GPS Trajectories (Binary & 4-Class Transportation Modes)
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Literal, Sequence
 import numpy as np
 from scipy.spatial.distance import pdist
 from sklearn.datasets import fetch_openml, make_circles, make_moons
@@ -145,9 +148,7 @@ def load_mnist_binary(
     X, y = X[perm], y[perm]
 
     if downsample_16x16:
-        # Simple 16x16 downsampling via box-filtering / resizing if requested
         images = X.reshape(-1, 28, 28)
-        # Rescale using scipy.ndimage if available, or area slicing
         from scipy.ndimage import zoom
         scale = 16.0 / 28.0
         downsampled = zoom(images, (1.0, scale, scale), order=1)
@@ -158,20 +159,26 @@ def load_mnist_binary(
 
 def load_mnist_multiclass(
     n_samples: int = 4000,
-    class_counts: list[int] | None = None,
+    class_counts: Sequence[int] | None = None,
     seed: int = 42,
 ) -> tuple[np.ndarray, np.ndarray]:
     """
-    Loader for multiclass MNIST (predisposition for future Phase 4).
+    Load 10-class MNIST (digits 0..9) from the shared raw MNIST source.
 
     Parameters
     ----------
     n_samples : int, default=4000
-        Total samples across all 10 classes.
-    class_counts : list of int or None
-        Custom distribution of samples per class. If None, balanced.
+        Total samples across all 10 classes (used when class_counts is None).
+    class_counts : sequence of 10 ints or None
+        Exact number of samples per digit 0..9. If None, balanced stratified
+        sampling of n_samples // 10 images per digit.
     seed : int, default=42
-        Random seed.
+        Random seed for deterministic sampling and permutation.
+
+    Returns
+    -------
+    X : np.ndarray of shape (N, 784), dtype=float64 in [0.0, 1.0]
+    y : np.ndarray of shape (N,), dtype=int in {0, ..., 9}
     """
     X_full, y_full = _get_raw_mnist()
     rng = np.random.default_rng(seed)
@@ -180,11 +187,17 @@ def load_mnist_multiclass(
         per_class = n_samples // 10
         counts = [per_class] * 10
     else:
-        counts = class_counts
+        counts = [int(c) for c in class_counts]
+        if len(counts) != 10:
+            raise ValueError(f"class_counts must have length 10, got {len(counts)}")
 
     indices = []
     for c in range(10):
         c_idx = np.flatnonzero(y_full == c)
+        if counts[c] < 0 or counts[c] > len(c_idx):
+            raise ValueError(
+                f"Requested {counts[c]} samples for digit {c}, available {len(c_idx)}"
+            )
         chosen = rng.choice(c_idx, size=counts[c], replace=False)
         indices.append(chosen)
 
@@ -192,7 +205,7 @@ def load_mnist_multiclass(
     perm = rng.permutation(len(all_idx))
     all_idx = all_idx[perm]
 
-    return X_full[all_idx], y_full[all_idx]
+    return X_full[all_idx].astype(np.float64), y_full[all_idx].astype(int)
 
 
 def compute_median_distance(
@@ -262,12 +275,68 @@ def sample_stratified_split(
     else:
         if u > len(U_candidates):
             raise ValueError(f"Requested u={u}, but only {len(U_candidates)} remaining samples available.")
-        # Draw balanced unlabeled if binary, or uniform permutation
         u_perm = rng.permutation(U_candidates)
         U_idx = u_perm[:u]
 
     # Deterministic sort for index stability
     return np.sort(L_idx), np.sort(U_idx)
+
+
+def sample_multiclass_split(
+    y: np.ndarray,
+    l: int,
+    mode: Literal["balanced", "proportional"] = "proportional",
+    seed: int = 42,
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Select l labeled indices and u = n - l unlabeled indices for multiclass SSL.
+
+    Always guarantees at least 1 labeled seed per class in L (matching the paper's
+    protocol of discarding splits with empty classes in L without rejection loops).
+    For the remaining l - C labeled nodes:
+    - mode == "balanced": distributes evenly across all C classes.
+    - mode == "proportional": samples uniformly without replacement from the
+      remaining dataset so class frequencies in L reflect true dataset priors.
+    """
+    classes = np.unique(y)
+    n_classes = len(classes)
+    n_total = len(y)
+
+    if l < n_classes:
+        raise ValueError(f"l ({l}) must be >= number of classes ({n_classes}).")
+    if l >= n_total:
+        raise ValueError(f"l ({l}) must be < total dataset size ({n_total}).")
+
+    if mode == "balanced":
+        return sample_stratified_split(y, l=l, u=None, seed=seed)
+
+    if mode != "proportional":
+        raise ValueError(f"Unknown mode='{mode}'. Choose 'balanced' or 'proportional'.")
+
+    rng = np.random.default_rng(seed)
+
+    # Guarantee 1 seed per class
+    seed_l = np.array(
+        [rng.choice(np.flatnonzero(y == c), size=1, replace=False)[0] for c in classes],
+        dtype=int,
+    )
+
+    n_extra = l - n_classes
+    if n_extra > 0:
+        all_idx = np.arange(n_total, dtype=int)
+        rem_mask = np.ones(n_total, dtype=bool)
+        rem_mask[seed_l] = False
+        rem_pool = all_idx[rem_mask]
+        extra_l = rng.choice(rem_pool, size=n_extra, replace=False)
+        L_idx = np.sort(np.concatenate([seed_l, extra_l]))
+    else:
+        L_idx = np.sort(seed_l)
+
+    u_mask = np.ones(n_total, dtype=bool)
+    u_mask[L_idx] = False
+    U_idx = np.flatnonzero(u_mask)
+
+    return L_idx, U_idx
 
 
 def generate_nested_splits(
@@ -307,7 +376,6 @@ def generate_nested_splits(
         trial_seed = int(rng_master.integers(0, 10_000_000))
         rng = np.random.default_rng(trial_seed)
 
-        # For each class, create a randomized sequence
         l_seq_per_class: list[np.ndarray] = []
         u_seq_per_class: list[np.ndarray] = []
 
@@ -319,7 +387,6 @@ def generate_nested_splits(
             l_seq_per_class.append(c_indices[:l_req_per_class])
             u_seq_per_class.append(c_indices[l_req_per_class : l_req_per_class + u_req_per_class])
 
-        # Interleave classes in the candidate sequences so any prefix of length l is balanced
         l_interleaved: list[int] = []
         for step in range(l_req_per_class):
             for c_idx in range(n_classes):
@@ -386,3 +453,231 @@ def load_dataset(
 
     d_med = compute_median_distance(X, seed=seed)
     return X, y, d_med
+
+
+def _sample_class_preserving_trajectories(
+    idx_pool: np.ndarray,
+    traj_pool: np.ndarray,
+    target_count: int,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """
+    Sample `target_count` indices from `idx_pool` while keeping trajectories
+    as intact as possible (selecting whole trajectories in shuffled order).
+    """
+    if target_count <= 0:
+        return np.empty(0, dtype=np.int64)
+    if target_count > len(idx_pool):
+        raise ValueError(f"Requested {target_count} samples, but only {len(idx_pool)} available.")
+    if target_count == len(idx_pool):
+        return idx_pool.copy()
+
+    order = np.argsort(traj_pool, kind="mergesort")
+    sorted_trajs = traj_pool[order]
+    _, starts, counts = np.unique(sorted_trajs, return_index=True, return_counts=True)
+    traj_groups = [np.sort(idx_pool[order[s : s + c]]) for s, c in zip(starts, counts)]
+
+    perm_g = rng.permutation(len(traj_groups))
+    chosen: list[np.ndarray] = []
+    collected = 0
+    for g_pos in perm_g:
+        grp = traj_groups[int(g_pos)]
+        rem = target_count - collected
+        if rem <= 0:
+            break
+        if len(grp) <= rem:
+            chosen.append(grp)
+            collected += len(grp)
+        else:
+            sel = np.linspace(0, len(grp) - 1, rem, dtype=int)
+            chosen.append(grp[sel])
+            collected += rem
+            break
+
+    return np.concatenate(chosen).astype(np.int64)
+
+
+def load_geolife(
+    task: Literal["binary", "multiclass"] = "binary",
+    scenario: Literal["balanced", "natural_imbalanced"] = "balanced",
+    n_samples: int | None = None,
+    standardize: bool = True,
+    seed: int = 42,
+    path: str | Path = "data/geolife_processed.npz",
+) -> dict:
+    """
+    Load prepared Geolife GPS Trajectories dataset (Appendix Case Study).
+
+    Parameters
+    ----------
+    task : {'binary', 'multiclass'}, default='binary'
+        - 'binary' ('Geolife_bin'): class 0 = walk, class 1 = car/bus (stratified bus+car).
+        - 'multiclass' ('Geolife_4'): 4 classes {0: walk, 1: bike, 2: bus, 3: car}.
+    scenario : {'balanced', 'natural_imbalanced'}, default='balanced'
+        Used when task == 'multiclass'.
+    n_samples : int or None
+        Default 2200 for binary, 4000 for multiclass.
+    standardize : bool, default=True
+        If True, 'X' in returned dict is z-score standardized X_std; else X_raw.
+    seed : int, default=42
+        Deterministic sampling and permutation seed.
+    path : str or Path, default='data/geolife_processed.npz'
+        Path to NPZ generated by experiments/appendix0_geolife_prep.py.
+    """
+    npz_path = Path(path)
+    if not npz_path.is_absolute():
+        proj_root = Path(__file__).resolve().parent.parent
+        if (proj_root / npz_path).exists():
+            npz_path = proj_root / npz_path
+    if not npz_path.exists():
+        raise FileNotFoundError(
+            f"Prepared Geolife file not found at '{npz_path}'. "
+            "Run 'python experiments/appendix0_geolife_prep.py' first."
+        )
+
+    data = np.load(npz_path, allow_pickle=False)
+    X_raw_all = data["X_raw"].astype(np.float64)
+    y4_all = data["y_4class"].astype(np.int64)
+    traj_all = data["traj_id"].astype(np.int64)
+    user_all = data["user_id"].astype(np.int64)
+    ds_all = data["ds_m"].astype(np.float64)
+    dt_all = data["dt_s"].astype(np.float64) if "dt_s" in data else np.ones(len(y4_all), dtype=np.float64)
+    feature_names = [str(f) for f in data["feature_names"]]
+    nat_props = data["natural_class_props"].astype(np.float64)
+
+    rng = np.random.default_rng(seed)
+    task_clean = task.lower().strip()
+
+    if task_clean == "binary":
+        n_target = 2200 if n_samples is None else int(n_samples)
+        n0 = n_target // 2
+        n1 = n_target - n0
+        n1_bus = n1 // 2
+        n1_car = n1 - n1_bus
+
+        idx_walk = np.flatnonzero(y4_all == 0)
+        idx_bus = np.flatnonzero(y4_all == 2)
+        idx_car = np.flatnonzero(y4_all == 3)
+
+        sel_walk = _sample_class_preserving_trajectories(idx_walk, traj_all[idx_walk], n0, rng)
+        sel_bus = _sample_class_preserving_trajectories(idx_bus, traj_all[idx_bus], n1_bus, rng)
+        sel_car = _sample_class_preserving_trajectories(idx_car, traj_all[idx_car], n1_car, rng)
+
+        sel_idx = np.concatenate([sel_walk, sel_bus, sel_car])
+        y_sel = (y4_all[sel_idx] != 0).astype(np.int64)
+        class_names = ["walk", "car_bus"]
+    elif task_clean == "multiclass":
+        n_target = 4000 if n_samples is None else int(n_samples)
+        scen_clean = scenario.lower().strip()
+        avail_counts = np.array([int(np.sum(y4_all == c)) for c in range(4)], dtype=int)
+
+        if scen_clean == "balanced":
+            base = n_target // 4
+            rem = n_target % 4
+            counts = np.array([base + (1 if c < rem else 0) for c in range(4)], dtype=int)
+        elif scen_clean == "natural_imbalanced":
+            props = nat_props / np.sum(nat_props)
+            raw_c = props * n_target
+            counts = np.floor(raw_c).astype(int)
+            counts = np.maximum(counts, 50)
+            # Adjust sum to exact n_target without exceeding available pool
+            while int(np.sum(counts)) < n_target:
+                gaps = (props * n_target) - counts
+                gaps[counts >= avail_counts] = -np.inf
+                c_add = int(np.argmax(gaps))
+                counts[c_add] += 1
+            while int(np.sum(counts)) > n_target:
+                excess = counts - (props * n_target)
+                excess[counts <= 50] = -np.inf
+                c_sub = int(np.argmax(excess))
+                counts[c_sub] -= 1
+        else:
+            raise ValueError(f"Unknown scenario '{scenario}'. Choose 'balanced' or 'natural_imbalanced'.")
+
+        sel_parts = []
+        for c in range(4):
+            idx_c = np.flatnonzero(y4_all == c)
+            sel_c = _sample_class_preserving_trajectories(idx_c, traj_all[idx_c], int(counts[c]), rng)
+            sel_parts.append(sel_c)
+        sel_idx = np.concatenate(sel_parts)
+        y_sel = y4_all[sel_idx].astype(np.int64)
+        class_names = ["walk", "bike", "bus", "car"]
+    else:
+        raise ValueError(f"Unknown task '{task}'. Choose 'binary' or 'multiclass'.")
+
+    perm = rng.permutation(len(sel_idx))
+    sel_idx = sel_idx[perm]
+    y_out = y_sel[perm]
+
+    X_raw_out = X_raw_all[sel_idx].astype(np.float64)
+    scaler_mean = np.mean(X_raw_out, axis=0)
+    scaler_std = np.std(X_raw_out, axis=0)
+    scaler_std = np.where(scaler_std > 1e-12, scaler_std, 1.0)
+    X_std_out = (X_raw_out - scaler_mean) / scaler_std
+
+    return {
+        "X": X_std_out if standardize else X_raw_out,
+        "X_raw": X_raw_out,
+        "X_std": X_std_out,
+        "y": y_out,
+        "traj_id": traj_all[sel_idx].astype(np.int64),
+        "user_id": user_all[sel_idx].astype(np.int64),
+        "ds_m": ds_all[sel_idx].astype(np.float64),
+        "dt_s": dt_all[sel_idx].astype(np.float64),
+        "feature_names": feature_names,
+        "class_names": class_names,
+        "scaler_mean": scaler_mean,
+        "scaler_std": scaler_std,
+        "natural_class_props": nat_props,
+    }
+
+
+def sample_trajectory_split(
+    y: np.ndarray,
+    traj_id: np.ndarray,
+    n_trajs_per_class: int = 2,
+    max_points_per_traj: int | None = None,
+    seed: int = 42,
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Sample a trajectory-disjoint semi-supervised split (L, U).
+
+    Selects `n_trajs_per_class` complete trajectories (each having >= 5 points)
+    per class to form the labeled set L, and assigns ALL points of all remaining
+    trajectories to the unlabeled set U.
+    """
+    rng = np.random.default_rng(seed)
+    classes = np.unique(y)
+    l_parts: list[np.ndarray] = []
+    chosen_tids: set[int] = set()
+
+    for c in classes:
+        c_mask = (y == c)
+        c_idx = np.flatnonzero(c_mask)
+        c_trajs = traj_id[c_idx]
+        u_tids, counts = np.unique(c_trajs, return_counts=True)
+        eligible_tids = [int(tid) for tid, cnt in zip(u_tids, counts) if cnt >= 5]
+        if len(eligible_tids) < n_trajs_per_class:
+            raise ValueError(
+                f"Class {c} only has {len(eligible_tids)} trajectories with >= 5 points "
+                f"(requested {n_trajs_per_class})."
+            )
+        chosen = rng.choice(eligible_tids, size=n_trajs_per_class, replace=False)
+        for tid in chosen:
+            tid_int = int(tid)
+            chosen_tids.add(tid_int)
+            pts = np.flatnonzero((traj_id == tid_int) & c_mask)
+            if max_points_per_traj is not None and len(pts) > max_points_per_traj:
+                sel = np.linspace(0, len(pts) - 1, max_points_per_traj, dtype=int)
+                pts = pts[sel]
+            l_parts.append(pts)
+
+    L_idx = np.sort(np.concatenate(l_parts)).astype(np.int64)
+    # U gets ALL points from all trajectories NOT in chosen_tids
+    is_chosen_traj = np.isin(traj_id, list(chosen_tids))
+    U_idx = np.flatnonzero(~is_chosen_traj).astype(np.int64)
+
+    assert len(set(traj_id[L_idx].tolist()) & set(traj_id[U_idx].tolist())) == 0, (
+        "Trajectory leakage detected between L and U!"
+    )
+    return L_idx, U_idx

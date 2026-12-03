@@ -7,6 +7,7 @@ from src.datasets import (
     load_mnist_multiclass,
     compute_median_distance,
     sample_stratified_split,
+    sample_multiclass_split,
     generate_nested_splits,
     load_dataset,
 )
@@ -20,6 +21,7 @@ __all__ = [
     "load_mnist_multiclass",
     "compute_median_distance",
     "sample_stratified_split",
+    "sample_multiclass_split",
     "generate_nested_splits",
     "load_dataset",
 ]

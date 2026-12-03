@@ -2,13 +2,21 @@
 Main entry point for Harmonic Energy Minimization Experiments.
 Reference: Xiaojin Zhu, Zoubin Ghahramani, John Lafferty (ICML 2003).
 
-Runs Phases 1, 2, and 3:
-- Phase 1: Binary benchmark across 4 datasets (Thresholding vs CMN)
+Available phases:
+- Phase 1: Binary benchmark across 4 datasets (Thresholding vs CMN, dense RBF)
 - Phase 2: Joint (l, u) sensitivity analysis and 1-NN supervised baseline
-- Phase 3: Sigma parameter study (1D scan, PageRank entropy vs Kron LOO-CV, adjoint gradient optimization)
+- Phase 3: Scale selection & learning on MNIST_bin (Manual vs PageRank Entropy vs Direct vs Adjoint)
+- Phase 4: Sparse symmetrized k-NN graph on the 3 Toy 2D datasets (excluding MNIST)
+- Phase 5: Multiclass 10-digit MNIST (Balanced vs Imbalanced, Thresh vs CMN)
+- Appendix: Real-world Geolife GPS Trajectories case study (App. 0, 0-bis, 1..5)
 """
 
 from __future__ import annotations
+
+import os
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "4")
+os.environ.setdefault("OMP_NUM_THREADS", "4")
+os.environ.setdefault("MKL_NUM_THREADS", "4")
 
 import argparse
 import sys
@@ -21,19 +29,28 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from experiments.phase1_binary_benchmark import run_phase1_benchmark
 from experiments.phase2_lu_sensitivity import run_phase2_sensitivity
-from experiments.phase3_sigma_study import run_phase3_study
+from experiments.phase3_sigma_study import run_phase3_sigma_study
+from experiments.phase4_knn_toy2d import run_phase4_knn_toy2d
+from experiments.phase5_multiclass_mnist import run_phase5_multiclass_mnist
+from experiments.appendix0_geolife_prep import run_appendix0_geolife_prep
+from experiments.appendix0b_geolife_eda import run_appendix0b_geolife_eda
+from experiments.appendix1_geolife_binary import run_appendix1_geolife_binary
+from experiments.appendix2_geolife_lu import run_appendix2_geolife_lu
+from experiments.appendix3_geolife_sigma import run_appendix3_geolife_sigma
+from experiments.appendix4_geolife_knn import run_appendix4_geolife_knn
+from experiments.appendix5_geolife_multiclass import run_appendix5_geolife_multiclass
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Run Harmonic Energy Minimization benchmark and studies (Fasi 1-3)."
+        description="Run Harmonic Energy Minimization experiments (Phases 1-5 and Geolife Appendix)."
     )
     parser.add_argument(
         "--phase",
         type=str,
         default="all",
-        choices=["1", "2", "3", "all"],
-        help="Specify which phase to run ('1', '2', '3', or 'all'). Default: 'all'.",
+        choices=["1", "2", "3", "4", "5", "appendix", "all"],
+        help="Specify which phase to run ('1', '2', '3', '4', '5', 'appendix', or 'all'). Default: 'all'.",
     )
     args = parser.parse_args()
 
@@ -50,11 +67,35 @@ def main() -> None:
         run_phase2_sensitivity()
 
     if args.phase in ("3", "all"):
-        print("\n>>> STARTING PHASE 3: Sigma Study, PageRank Entropy, Kron LOO & Adjoint Gradient...")
-        run_phase3_study()
+        print("\n>>> STARTING PHASE 3: Sigma Selection & Anisotropic Adjoint Learning (MNIST_bin)...")
+        run_phase3_sigma_study()
+
+    if args.phase in ("4", "all"):
+        print("\n>>> STARTING PHASE 4: Sparse k-NN Graph on 2D Toy Manifolds...")
+        run_phase4_knn_toy2d()
+
+    if args.phase in ("5", "all"):
+        print("\n>>> STARTING PHASE 5: Multiclass 10-Digit MNIST (Thresh vs CMN)...")
+        run_phase5_multiclass_mnist()
+
+    if args.phase in ("appendix", "all"):
+        print("\n>>> STARTING APPENDIX 0: Geolife Data Preparation & Kinematic Features...")
+        run_appendix0_geolife_prep()
+        print("\n>>> STARTING APPENDIX 0-BIS: Geolife Anti-Leakage Diagnostic EDA...")
+        run_appendix0b_geolife_eda()
+        print("\n>>> STARTING APPENDIX 1: Geolife Binary Benchmark (Thresh vs CMN)...")
+        run_appendix1_geolife_binary()
+        print("\n>>> STARTING APPENDIX 2: Geolife Joint (l, u) Sensitivity...")
+        run_appendix2_geolife_lu()
+        print("\n>>> STARTING APPENDIX 3: Geolife Scale Selection & Anisotropic Learning...")
+        run_appendix3_geolife_sigma()
+        print("\n>>> STARTING APPENDIX 4: Geolife Sparse k-NN vs Dense RBF...")
+        run_appendix4_geolife_knn()
+        print("\n>>> STARTING APPENDIX 5: Geolife Multiclass 4-Mode Benchmark...")
+        run_appendix5_geolife_multiclass()
 
     print("\n" + "=" * 90)
-    print(" ALL REQUESTED PHASES COMPLETED SUCCESSFULLY.")
+    print(" EXECUTION FINISHED.")
     print(" Results stored in 'results/metrics/' and 'results/figures/'.")
     print("=" * 90 + "\n")
 
