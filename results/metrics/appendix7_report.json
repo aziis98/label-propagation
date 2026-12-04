@@ -1,0 +1,33 @@
+{
+  "seed": 42,
+  "mode": "default",
+  "sigma_factors": [
+    0.02,
+    0.03,
+    0.05,
+    0.08,
+    0.12,
+    0.2,
+    0.3,
+    0.5,
+    0.7,
+    1.0,
+    1.5
+  ],
+  "n_folds": 5,
+  "budgets": [
+    10,
+    50
+  ],
+  "elapsed_sec": 260.4366122499996,
+  "n_rows": {
+    "appendix7_interpolation.csv": 30,
+    "appendix7_capacity_curve.csv": 44,
+    "appendix7_selection_optimism.csv": 48,
+    "appendix7_label_noise.csv": 12,
+    "appendix7_stability.csv": 11,
+    "appendix7_prevention_1se.csv": 50,
+    "appendix7_sigma_selection.csv": 5,
+    "appendix7_pagerank_eps.csv": 15
+  }
+}

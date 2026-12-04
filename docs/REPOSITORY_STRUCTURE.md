@@ -13,16 +13,25 @@ PROGETTO/
 ├── pyproject.toml                    # Metadati del progetto e dipendenze
 ├── uv.lock                           # Lockfile deterministico delle dipendenze
 ├── README.md                         # Panoramica rapida, setup ed esecuzione CLI
-├── main.py                           # Orchestratore CLI (--phase {1,2,3,4,5,appendix,all})
+├── main.py                           # Orchestratore CLI (--phase {1,2,3,4,5,appendix,cv,overfit,all})
 │
 ├── docs/                             # Documentazione tecnica e riferimenti teorici
 │   ├── PAPER.pdf                     # Zhu, Ghahramani, Lafferty (ICML 2003)
-│   └── REPOSITORY_STRUCTURE.md       # Questo documento
+│   ├── REPOSITORY_STRUCTURE.md       # Questo documento
+│   ├── rapport_cv.tex                # Sorgente LaTeX del rapporto CV (testo fisso)
+│   ├── rapport_cv_tables.tex         # [GENERATO] Tabelle dei risultati lette dai CSV
+│   ├── rapport_overfitting.tex       # Sorgente LaTeX del rapporto sul sovradattamento (testo fisso)
+│   ├── rapport_overfitting_tables.tex # [GENERATO] Tabelle dell'Appendice 7 lette dai CSV
+│   ├── build_report.py               # Genera le tabelle e compila i PDF (--report {cv,overfitting,all})
+│   ├── RAPPORT_CV_GEOLIFE.pdf        # Rapporto compilato: inventario, pulizia dati, cross-validation
+│   └── RAPPORT_OVERFITTING_GEOLIFE.pdf # Rapporto compilato: quantificazione e prevenzione del sovradattamento
 │
 ├── src/                              # Codice di libreria (importato dagli esperimenti)
 │   ├── __init__.py                   # Esportazioni pubbliche (HarmonicSolver + loader/splitter)
 │   ├── harmonic_solver.py            # Motore numerico: grafi RBF/k-NN, Cholesky/LU, CMN, PageRank, Adjoint GD
 │   ├── datasets.py                   # Generatori/loader sintetici, MNIST e Geolife + split stratificati/trajectory-disjoint
+│   ├── cross_validation.py           # Cross-validation annidata: fold a gruppi disgiunti, grid search interna, baseline 1-NN
+│   ├── overfitting.py                # Capacita effettiva (matrice d'influenza), energia di Dirichlet, ECE, stabilita, 1-SE
 │   └── label_propagation/
 │       └── __init__.py               # Package wrapper compatibile con build-system uv e notebooks/main.ipynb
 │
@@ -39,7 +48,9 @@ PROGETTO/
 │   ├── appendix2_geolife_lu.py       # App. 2: Sensibilità (l, u) su Geolife_bin vs 1-NN
 │   ├── appendix3_geolife_sigma.py    # App. 3: Selezione scala 1D & apprendimento anisotropo 6D (Adjoint ARD)
 │   ├── appendix4_geolife_knn.py      # App. 4: Grafo k-NN sparso su Geolife_bin
-│   └── appendix5_geolife_multiclass.py # App. 5: Classificazione 4-mode Geolife_4 (Natural Imbalanced vs Balanced)
+│   ├── appendix5_geolife_multiclass.py # App. 5: Classificazione 4-mode Geolife_4 (Natural Imbalanced vs Balanced)
+│   ├── appendix6_geolife_cv.py       # App. 6: Cross-validation annidata anti-leakage + confronto protocolli di split
+│   └── appendix7_geolife_overfitting.py # App. 7: Diagnostica del sovradattamento (5 strumenti + ottimismo) e 3 prevenzioni
 │
 ├── data/                             # Dati locali del caso di studio Geolife
 │   ├── geolife_processed.npz         # [TRACCIATO, ~745 KB] Master pool pronto (5.455 punti, 6 feature)
@@ -55,10 +66,14 @@ PROGETTO/
     │   ├── phase1_summary.csv ... phase5_multiclass_curves.csv
     │   ├── appendix_geolife_audit.json
     │   ├── appendix_geolife_fixed_sigmas.json
-    │   └── appendix0b_geolife_eda_report.json ... appendix5_confusion_matrices.json
+    │   ├── appendix0b_geolife_eda_report.json ... appendix5_confusion_matrices.json
+    │   ├── appendix6_geolife_cv_*.csv / _report.json   # App. 6: griglie interne/esterne, selezione, protocolli
+    │   └── appendix7_*.csv / appendix7_report.json     # App. 7: capacita, calibrazione, rumore, stabilita, prevenzioni
     └── figures/                      # Figure pronte per report/slide (.png 300 dpi + .pdf vettoriale)
         ├── phase1_*.{png,pdf} ... phase5_*.{png,pdf}
-        └── appendix0_*.{png,pdf} ... appendix5_*.{png,pdf}
+        ├── appendix0_*.{png,pdf} ... appendix5_*.{png,pdf}
+        ├── appendix6_geolife_cv_diagnostics.{png,pdf}
+        └── appendix7_geolife_overfitting.{png,pdf}
 ```
 
 ---
@@ -69,7 +84,7 @@ PROGETTO/
    - Tutto il calcolo numerico condiviso (costruzione pesi RBF/k-NN, Laplaciano del grafo, risolutore Cholesky/LU, normalizzazione CMN, operatore di PageRank $\tilde{P}$, gradienti Direct/Adjoint) risiede in `src/harmonic_solver.py`.
    - Tutti i caricamenti dati, la standardizzazione e gli split (*point-wise* stratificati, proporzionali e *trajectory-disjoint*) risiedono in `src/datasets.py`.
    - Gli script in `experiments/` sono **orchestrazioni pure e riproducibili** con seed fissato (`seed=42`), ciascuno eseguibile sia singolarmente sia tramite `main.py --phase ...`.
-   - Tutti i risultati mantengono una nomenclatura uniforme basata sul prefisso della fase (`phase{1..5}_*` e `appendix{0,0b,1..5}_*`), rendendo immediata la corrispondenza tra script, tabelle CSV/JSON e figure PNG/PDF.
+   - Tutti i risultati mantengono una nomenclatura uniforme basata sul prefisso della fase (`phase{1..5}_*` e `appendix{0,0b,1..7}_*`), rendendo immediata la corrispondenza tra script, tabelle CSV/JSON e figure PNG/PDF.
 
 2. **Gestione dei Dati (`data/geolife_processed.npz` vs `data/raw/`):**
    - Il dataset grezzo **GeoLife Trajectories 1.3** occupa circa **1.59 GB** distribuiti su migliaia di file `.plt`: è stato spostato in `data/raw/Geolife Trajectories 1.3/` ed è **escluso esplicitamente da Git** tramite `.gitignore` (`data/raw/`, `Geolife Trajectories 1.3/`, `*.plt`).
