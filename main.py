@@ -58,6 +58,11 @@ def main() -> None:
         action="store_true",
         help="Recompute steps even if their cached outputs already exist in results/.",
     )
+    parser.add_argument(
+        "--publish",
+        action="store_true",
+        help="After running, publish results/ to the orphan 'results' branch and push to origin.",
+    )
     args = parser.parse_args()
     set_force_recompute(args.force)
 
@@ -110,6 +115,12 @@ def main() -> None:
         run_appendix4_geolife_knn()
         print("\n>>> STARTING APPENDIX 5: Geolife Multiclass 4-Mode Benchmark...")
         run_appendix5_geolife_multiclass()
+
+    if args.publish:
+        from scripts.publish_results import publish_results
+
+        print("\n>>> PUBLISHING RESULTS TO ORPHAN 'results' BRANCH...")
+        publish_results()
 
     print("\n" + "=" * 90)
     print(" EXECUTION FINISHED.")
