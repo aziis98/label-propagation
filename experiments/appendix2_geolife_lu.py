@@ -45,16 +45,7 @@ def _save_csv(path: Path, rows: list[dict[str, Any]]) -> None:
         writer.writerows(rows)
 
 
-@cached_step(
-    outputs=[
-        "results/metrics/appendix2_geolife_lu_grid.csv",
-        "results/figures/appendix2_geolife_curves_lu.png",
-        "results/figures/appendix2_geolife_curves_lu.pdf",
-        "results/figures/appendix2_geolife_heatmaps_lu.png",
-        "results/figures/appendix2_geolife_heatmaps_lu.pdf",
-    ],
-    name="Appendix 2 (Geolife (l, u) Sensitivity)",
-)
+@cached_step("Appendix 2 (Geolife (l, u) Sensitivity)")
 def run_appendix2_geolife_lu() -> list[dict[str, Any]]:
     t_start = time.perf_counter()
     print("=" * 92)

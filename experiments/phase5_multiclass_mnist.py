@@ -73,20 +73,7 @@ def _save_csv(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
-@cached_step(
-    outputs=[
-        "results/metrics/phase5_class_mass_diagnostics.csv",
-        "results/metrics/phase5_confusion_matrices.json",
-        "results/metrics/phase5_multiclass_curves.csv",
-        "results/figures/phase5_class_mass_diagnostics.png",
-        "results/figures/phase5_class_mass_diagnostics.pdf",
-        "results/figures/phase5_confusion_matrices.png",
-        "results/figures/phase5_confusion_matrices.pdf",
-        "results/figures/phase5_multiclass_learning_curves.png",
-        "results/figures/phase5_multiclass_learning_curves.pdf",
-    ],
-    name="Phase 5 (Multiclass MNIST)",
-)
+@cached_step("Phase 5 (Multiclass MNIST)")
 def run_phase5_multiclass_mnist() -> None:
     print("=" * 90)
     print("PHASE 5: Multiclass Harmonic Energy Minimization on 10-Class MNIST (Thresh vs CMN)")

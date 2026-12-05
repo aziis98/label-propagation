@@ -67,17 +67,7 @@ def _effective_cmn_threshold(f_u: np.ndarray, y_L: np.ndarray) -> float:
     return float(np.clip(num / den, 0.0, 1.0))
 
 
-@cached_step(
-    outputs=[
-        "results/metrics/appendix1_geolife_summary.csv",
-        "results/metrics/appendix_geolife_fixed_sigmas.json",
-        "results/figures/appendix1_geolife_potential_hist.png",
-        "results/figures/appendix1_geolife_potential_hist.pdf",
-        "results/figures/appendix1_geolife_potential_map.png",
-        "results/figures/appendix1_geolife_potential_map.pdf",
-    ],
-    name="Appendix 1 (Geolife Binary)",
-)
+@cached_step("Appendix 1 (Geolife Binary)")
 def run_appendix1_geolife_binary() -> list[dict[str, Any]]:
     t_start = time.perf_counter()
     print("=" * 92)

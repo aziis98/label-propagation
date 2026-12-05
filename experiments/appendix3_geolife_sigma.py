@@ -81,22 +81,7 @@ def _compute_cmn_metrics(f_tilde: np.ndarray, y_u: np.ndarray) -> dict[str, floa
     }
 
 
-@cached_step(
-    outputs=[
-        "results/metrics/appendix3_geolife_anisotropic_sigmas.csv",
-        "results/metrics/appendix3_geolife_entropy_scan_1d.csv",
-        "results/metrics/appendix3_geolife_gradient_benchmark.csv",
-        "results/metrics/appendix3_geolife_methods_comparison.csv",
-        "results/metrics/appendix3_geolife_trajectories.csv",
-        "results/figures/appendix3_geolife_entropy_1d.png",
-        "results/figures/appendix3_geolife_entropy_1d.pdf",
-        "results/figures/appendix3_geolife_feature_scales.png",
-        "results/figures/appendix3_geolife_feature_scales.pdf",
-        "results/figures/appendix3_geolife_grad_and_trajectories.png",
-        "results/figures/appendix3_geolife_grad_and_trajectories.pdf",
-    ],
-    name="Appendix 3 (Geolife Sigma Study)",
-)
+@cached_step("Appendix 3 (Geolife Sigma Study)")
 def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
     t_start = time.perf_counter()
     print("=" * 92)
