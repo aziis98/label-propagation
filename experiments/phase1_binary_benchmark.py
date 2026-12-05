@@ -125,7 +125,9 @@ def run_phase1_benchmark() -> list[dict]:
             y_true_U = y[U_idx]
 
             solver = HarmonicSolver(sigma=sigma, solver_type="cholesky", epsilon_reg=1e-10)
-            y_pred_thresh_full = solver.fit_predict(X, y_labeled, decision_rule="thresh")
+            y_pred_thresh_full = solver.fit_predict(
+                X, y_labeled, decision_rule="thresh", compute_cond=True
+            )
             f_u_class1 = solver.F_U_[:, 1]
 
             # Predictions on U
