@@ -25,13 +25,14 @@ from matplotlib.collections import LineCollection
 import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.metrics import accuracy_score
+from tqdm import tqdm
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.datasets import generate_nested_splits, load_dataset, sample_stratified_split
-from src.experiment_utils import cached_step
+from src.experiment_utils import cached_step, write_csv
 from src.harmonic_solver import HarmonicSolver
 
 
@@ -51,11 +52,7 @@ TOY2D_SPECS = [
 def _save_csv(path: Path, rows: list[dict]) -> None:
     if not rows:
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        writer.writerows(rows)
+    write_csv(path, list(rows[0].keys()), rows)
 
 
 def _load_fixed_sigmas(metrics_dir: Path) -> dict[str, float]:
@@ -89,17 +86,8 @@ def _draw_graph_edges(ax: plt.Axes, X: np.ndarray, W: np.ndarray, alpha: float =
     ax.add_collection(lc)
 
 
-@cached_step("Phase 4 (Sparse k-NN Toy 2D)")
-def run_phase4_knn_toy2d() -> None:
-    print("=" * 88)
-    print("PHASE 4: Sparse Symmetrized k-NN Graph on 2D Toy Manifolds (Excluding MNIST)")
-    print("=" * 88)
-
-    metrics_dir = PROJECT_ROOT / "results" / "metrics"
-    figures_dir = PROJECT_ROOT / "results" / "figures"
-    metrics_dir.mkdir(parents=True, exist_ok=True)
-    figures_dir.mkdir(parents=True, exist_ok=True)
-
+@cached_step("Phase 4a (k-NN Scan & Figures 1-2)")
+def _run_phase4a_knn_scan(metrics_dir: Path, figures_dir: Path) -> None:
     saved_sigmas = _load_fixed_sigmas(metrics_dir)
     n_trials = 10
     k_grid = [2, 3, 5, 8, 10, 15, 25, 50, 100]
@@ -136,7 +124,7 @@ def run_phase4_knn_toy2d() -> None:
         dataset_scan_rows: list[dict] = []
         grid_panel_data[d_name] = {"X": X, "y": y, "panels": {}}
 
-        for k_val in k_configs:
+        for k_val in tqdm(k_configs, desc=f"Phase 4A | {d_name}", leave=False):
             k_label = "dense" if k_val is None else str(k_val)
             solver = HarmonicSolver(
                 sigma=sigma,
@@ -263,112 +251,16 @@ def run_phase4_knn_toy2d() -> None:
     # =========================================================================
     # EXPERIMENT 4B: Label Recovery Curve vs l (n_pool=600, u=500, k=10 vs Dense)
     # =========================================================================
-    print("\n[Experiment 4B] Label recovery vs l in [2, 4, 8, 16, 32] at u=500 (n_pool=600)...")
-    l_grid_4b = [2, 4, 8, 16, 32]
-    u_fixed_4b = 500
-    n_pool_4b = 600
-    l_curve_rows: list[dict] = []
-    plot_4b_data: dict[str, dict] = {}
+    # (Moved to _run_phase4b_l_curve for independent caching)
+    _plot_phase4a_figures(figures_dir, plot_4a_data, grid_panel_data, comparison_rows)
 
-    for spec in TOY2D_SPECS:
-        d_name = spec["name"]
-        d_key = spec["key"]
-        factor = spec["factor"]
 
-        X_pool, y_pool, d_med_pool = load_dataset(d_key, n_samples=n_pool_4b, seed=42)
-        sigma_pool = factor * d_med_pool
-        print(f"\n  --- {d_name} (n_pool={n_pool_4b}, u={u_fixed_4b}, sigma={sigma_pool:.4f}) ---")
-
-        solver_dense = HarmonicSolver(sigma=sigma_pool, k_neighbors=None, epsilon_reg=1e-10)
-        W_pool_dense = solver_dense.build_weight_matrix(X_pool)
-
-        solver_knn10 = HarmonicSolver(
-            sigma=sigma_pool,
-            k_neighbors=10,
-            knn_symmetrization="average",
-            epsilon_reg=1e-10,
-        )
-
-        # Identical nested splits to Phase 2
-        trials_splits = generate_nested_splits(
-            y_pool, l_grid=l_grid_4b, u_grid=[u_fixed_4b], n_trials=n_trials, seed=42
-        )
-
-        d_l_summary: dict[str, list[float]] = {
-            "dense_cmn_m": [],
-            "dense_cmn_s": [],
-            "dense_thr_m": [],
-            "knn_cmn_m": [],
-            "knn_cmn_s": [],
-            "knn_thr_m": [],
-        }
-
-        for l_val in l_grid_4b:
-            dense_c_list, dense_t_list = [], []
-            knn_c_list, knn_t_list = [], []
-
-            for t in range(n_trials):
-                L_sub, U_sub = trials_splits[t][(l_val, u_fixed_4b)]
-                sub_nodes = np.concatenate([L_sub, U_sub])
-                local_L = np.arange(l_val)
-                local_U = np.arange(l_val, l_val + u_fixed_4b)
-
-                y_L = y_pool[L_sub]
-                y_U = y_pool[U_sub]
-                F_L = np.zeros((l_val, 2), dtype=np.float64)
-                F_L[y_L == 0, 0] = 1.0
-                F_L[y_L == 1, 1] = 1.0
-
-                # 1) Dense RBF (exact sub-block from W_pool_dense)
-                W_sub_dense = W_pool_dense[np.ix_(sub_nodes, sub_nodes)]
-                F_U_dense = solver_dense.solve_harmonic(W_sub_dense, local_L, local_U, F_L)
-                pred_dense_c = solver_dense.predict_cmn(F_U_dense, y_L, classes=np.array([0, 1]))
-                pred_dense_t = solver_dense.predict_thresh(F_U_dense, classes=np.array([0, 1]))
-                dense_c_list.append(float(np.mean(pred_dense_c == y_U)))
-                dense_t_list.append(float(np.mean(pred_dense_t == y_U)))
-
-                # 2) k-NN (k=10) built on the exact sub-pool X_pool[sub_nodes]
-                W_sub_knn = solver_knn10.build_weight_matrix(X_pool[sub_nodes])
-                F_U_knn = solver_knn10.solve_harmonic(W_sub_knn, local_L, local_U, F_L)
-                pred_knn_c = solver_knn10.predict_cmn(F_U_knn, y_L, classes=np.array([0, 1]))
-                pred_knn_t = solver_knn10.predict_thresh(F_U_knn, classes=np.array([0, 1]))
-                knn_c_list.append(float(np.mean(pred_knn_c == y_U)))
-                knn_t_list.append(float(np.mean(pred_knn_t == y_U)))
-
-            row_4b = {
-                "dataset": d_name,
-                "l": l_val,
-                "u": u_fixed_4b,
-                "dense_acc_cmn_mean": float(np.mean(dense_c_list)),
-                "dense_acc_cmn_std": float(np.std(dense_c_list)),
-                "dense_acc_thresh_mean": float(np.mean(dense_t_list)),
-                "dense_acc_thresh_std": float(np.std(dense_t_list)),
-                "knn10_acc_cmn_mean": float(np.mean(knn_c_list)),
-                "knn10_acc_cmn_std": float(np.std(knn_c_list)),
-                "knn10_acc_thresh_mean": float(np.mean(knn_t_list)),
-                "knn10_acc_thresh_std": float(np.std(knn_t_list)),
-                "delta_knn10_vs_dense_cmn": float(np.mean(knn_c_list) - np.mean(dense_c_list)),
-            }
-            l_curve_rows.append(row_4b)
-
-            d_l_summary["dense_cmn_m"].append(row_4b["dense_acc_cmn_mean"] * 100.0)
-            d_l_summary["dense_cmn_s"].append(row_4b["dense_acc_cmn_std"] * 100.0)
-            d_l_summary["dense_thr_m"].append(row_4b["dense_acc_thresh_mean"] * 100.0)
-            d_l_summary["knn_cmn_m"].append(row_4b["knn10_acc_cmn_mean"] * 100.0)
-            d_l_summary["knn_cmn_s"].append(row_4b["knn10_acc_cmn_std"] * 100.0)
-            d_l_summary["knn_thr_m"].append(row_4b["knn10_acc_thresh_mean"] * 100.0)
-
-            print(
-                f"    l={l_val:2d} | Dense CMN: {row_4b['dense_acc_cmn_mean']*100:5.2f}% "
-                f"| kNN(10) CMN: {row_4b['knn10_acc_cmn_mean']*100:5.2f}% "
-                f"| Delta: {row_4b['delta_knn10_vs_dense_cmn']*100:+5.2f}%"
-            )
-
-        plot_4b_data[d_name] = d_l_summary
-
-    l_curve_csv = metrics_dir / "phase4_knn_vs_dense_l_curve.csv"
-    _save_csv(l_curve_csv, l_curve_rows)
-    print(f"\n[OK] Saved {l_curve_csv}")
+def _plot_phase4a_figures(
+    figures_dir: Path,
+    plot_4a_data: dict[str, dict],
+    grid_panel_data: dict[str, dict],
+    comparison_rows: list[dict],
+) -> None:
 
     # =========================================================================
     # FIGURE 1: 2x3 Accuracy & Topological Diagnostics vs k
@@ -522,9 +414,126 @@ def run_phase4_knn_toy2d() -> None:
     fig2.savefig(figures_dir / "phase4_knn_graph_potential_grid.pdf", bbox_inches="tight")
     plt.close(fig2)
 
-    # =========================================================================
-    # FIGURE 3: 1x3 Acc_CMN(l) Recovery Curves (k-NN k=10 vs Dense RBF)
-    # =========================================================================
+    print("\n" + "=" * 88)
+    print("PHASE 4A COMPLETE. Dense RBF vs Best k-NN Summary:")
+    print("=" * 88)
+    for r in comparison_rows:
+        print(
+            f"  {r['dataset']:<20} | Dense CMN: {r['dense_acc_cmn_mean']*100:5.2f}% "
+            f"| Best k={r['best_k']:<3}: {r['best_knn_acc_cmn_mean']*100:5.2f}% "
+            f"({r['delta_best_vs_dense_cmn']*100:+5.2f}%) "
+            f"| k=10: {r['k10_acc_cmn_mean']*100:5.2f}% ({r['delta_k10_vs_dense_cmn']*100:+5.2f}%)"
+        )
+
+
+@cached_step("Phase 4b (k-NN vs Dense vs l & Figure 3)")
+def _run_phase4b_l_curve(metrics_dir: Path, figures_dir: Path) -> None:
+    print("\n[Experiment 4B] Label recovery vs l in [2, 4, 8, 16, 32] at u=500 (n_pool=600)...")
+    n_trials = 10
+    l_grid_4b = [2, 4, 8, 16, 32]
+    u_fixed_4b = 500
+    n_pool_4b = 600
+    l_curve_rows: list[dict] = []
+    plot_4b_data: dict[str, dict] = {}
+    toy_order = [spec["name"] for spec in TOY2D_SPECS]
+
+    for spec in TOY2D_SPECS:
+        d_name = spec["name"]
+        d_key = spec["key"]
+        factor = spec["factor"]
+
+        X_pool, y_pool, d_med_pool = load_dataset(d_key, n_samples=n_pool_4b, seed=42)
+        sigma_pool = factor * d_med_pool
+        print(f"\n  --- {d_name} (n_pool={n_pool_4b}, u={u_fixed_4b}, sigma={sigma_pool:.4f}) ---")
+
+        solver_dense = HarmonicSolver(sigma=sigma_pool, k_neighbors=None, epsilon_reg=1e-10)
+        W_pool_dense = solver_dense.build_weight_matrix(X_pool)
+
+        solver_knn10 = HarmonicSolver(
+            sigma=sigma_pool,
+            k_neighbors=10,
+            knn_symmetrization="average",
+            epsilon_reg=1e-10,
+        )
+
+        trials_splits = generate_nested_splits(
+            y_pool, l_grid=l_grid_4b, u_grid=[u_fixed_4b], n_trials=n_trials, seed=42
+        )
+
+        d_l_summary: dict[str, list[float]] = {
+            "dense_cmn_m": [],
+            "dense_cmn_s": [],
+            "dense_thr_m": [],
+            "knn_cmn_m": [],
+            "knn_cmn_s": [],
+            "knn_thr_m": [],
+        }
+
+        for l_val in tqdm(l_grid_4b, desc=f"Phase 4B | {d_name}", leave=False):
+            dense_c_list, dense_t_list = [], []
+            knn_c_list, knn_t_list = [], []
+
+            for t in range(n_trials):
+                L_sub, U_sub = trials_splits[t][(l_val, u_fixed_4b)]
+                sub_nodes = np.concatenate([L_sub, U_sub])
+                local_L = np.arange(l_val)
+                local_U = np.arange(l_val, l_val + u_fixed_4b)
+
+                y_L = y_pool[L_sub]
+                y_U = y_pool[U_sub]
+                F_L = np.zeros((l_val, 2), dtype=np.float64)
+                F_L[y_L == 0, 0] = 1.0
+                F_L[y_L == 1, 1] = 1.0
+
+                W_sub_dense = W_pool_dense[np.ix_(sub_nodes, sub_nodes)]
+                F_U_dense = solver_dense.solve_harmonic(W_sub_dense, local_L, local_U, F_L)
+                pred_dense_c = solver_dense.predict_cmn(F_U_dense, y_L, classes=np.array([0, 1]))
+                pred_dense_t = solver_dense.predict_thresh(F_U_dense, classes=np.array([0, 1]))
+                dense_c_list.append(float(np.mean(pred_dense_c == y_U)))
+                dense_t_list.append(float(np.mean(pred_dense_t == y_U)))
+
+                W_sub_knn = solver_knn10.build_weight_matrix(X_pool[sub_nodes])
+                F_U_knn = solver_knn10.solve_harmonic(W_sub_knn, local_L, local_U, F_L)
+                pred_knn_c = solver_knn10.predict_cmn(F_U_knn, y_L, classes=np.array([0, 1]))
+                pred_knn_t = solver_knn10.predict_thresh(F_U_knn, classes=np.array([0, 1]))
+                knn_c_list.append(float(np.mean(pred_knn_c == y_U)))
+                knn_t_list.append(float(np.mean(pred_knn_t == y_U)))
+
+            row_4b = {
+                "dataset": d_name,
+                "l": l_val,
+                "u": u_fixed_4b,
+                "dense_acc_cmn_mean": float(np.mean(dense_c_list)),
+                "dense_acc_cmn_std": float(np.std(dense_c_list)),
+                "dense_acc_thresh_mean": float(np.mean(dense_t_list)),
+                "dense_acc_thresh_std": float(np.std(dense_t_list)),
+                "knn10_acc_cmn_mean": float(np.mean(knn_c_list)),
+                "knn10_acc_cmn_std": float(np.std(knn_c_list)),
+                "knn10_acc_thresh_mean": float(np.mean(knn_t_list)),
+                "knn10_acc_thresh_std": float(np.std(knn_t_list)),
+                "delta_knn10_vs_dense_cmn": float(np.mean(knn_c_list) - np.mean(dense_c_list)),
+            }
+            l_curve_rows.append(row_4b)
+
+            d_l_summary["dense_cmn_m"].append(row_4b["dense_acc_cmn_mean"] * 100.0)
+            d_l_summary["dense_cmn_s"].append(row_4b["dense_acc_cmn_std"] * 100.0)
+            d_l_summary["dense_thr_m"].append(row_4b["dense_acc_thresh_mean"] * 100.0)
+            d_l_summary["knn_cmn_m"].append(row_4b["knn10_acc_cmn_mean"] * 100.0)
+            d_l_summary["knn_cmn_s"].append(row_4b["knn10_acc_cmn_std"] * 100.0)
+            d_l_summary["knn_thr_m"].append(row_4b["knn10_acc_thresh_mean"] * 100.0)
+
+            print(
+                f"    l={l_val:2d} | Dense CMN: {row_4b['dense_acc_cmn_mean']*100:5.2f}% "
+                f"| kNN(10) CMN: {row_4b['knn10_acc_cmn_mean']*100:5.2f}% "
+                f"| Delta: {row_4b['delta_knn10_vs_dense_cmn']*100:+5.2f}%"
+            )
+
+        plot_4b_data[d_name] = d_l_summary
+
+    l_curve_csv = metrics_dir / "phase4_knn_vs_dense_l_curve.csv"
+    _save_csv(l_curve_csv, l_curve_rows)
+    print(f"\n[OK] Saved {l_curve_csv}")
+
     print("[Figure 3/3] Generating phase4_knn_vs_dense_vs_l.{png,pdf}...")
     fig3, axes3 = plt.subplots(1, 3, figsize=(16.5, 4.8))
 
@@ -558,16 +567,19 @@ def run_phase4_knn_toy2d() -> None:
     fig3.savefig(figures_dir / "phase4_knn_vs_dense_vs_l.pdf", bbox_inches="tight")
     plt.close(fig3)
 
-    print("\n" + "=" * 88)
-    print("PHASE 4 COMPLETE. Dense RBF vs Best k-NN Summary:")
+
+def run_phase4_knn_toy2d() -> None:
     print("=" * 88)
-    for r in comparison_rows:
-        print(
-            f"  {r['dataset']:<20} | Dense CMN: {r['dense_acc_cmn_mean']*100:5.2f}% "
-            f"| Best k={r['best_k']:<3}: {r['best_knn_acc_cmn_mean']*100:5.2f}% "
-            f"({r['delta_best_vs_dense_cmn']*100:+5.2f}%) "
-            f"| k=10: {r['k10_acc_cmn_mean']*100:5.2f}% ({r['delta_k10_vs_dense_cmn']*100:+5.2f}%)"
-        )
+    print("PHASE 4: Sparse Symmetrized k-NN Graph on 2D Toy Manifolds (Excluding MNIST)")
+    print("=" * 88)
+
+    metrics_dir = PROJECT_ROOT / "results" / "metrics"
+    figures_dir = PROJECT_ROOT / "results" / "figures"
+    metrics_dir.mkdir(parents=True, exist_ok=True)
+    figures_dir.mkdir(parents=True, exist_ok=True)
+
+    _run_phase4a_knn_scan(metrics_dir, figures_dir)
+    _run_phase4b_l_curve(metrics_dir, figures_dir)
 
 
 if __name__ == "__main__":
