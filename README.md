@@ -2,6 +2,8 @@
 
 Modular, reproducible implementation and experimental benchmark of **Semi-Supervised Learning Using Gaussian Fields and Harmonic Functions** (Xiaojin Zhu, Zoubin Ghahramani, John Lafferty — *ICML 2003*, [`docs/zgl.pdf`](docs/zgl.pdf)), covering **5 benchmark phases on synthetic manifolds and MNIST** plus a **real-world urban mobility appendix (Microsoft GeoLife GPS Trajectories v1.3)**.
 
+> **Generated Figures & Metrics:** Browse all plots and CSV/JSON outputs on the dedicated [`results` branch](https://github.com/aziis98/label-propagation/tree/results).
+
 ---
 
 ## Repository Structure
