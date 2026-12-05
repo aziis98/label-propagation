@@ -117,7 +117,7 @@ def _compute_phase1_metrics(metrics_dir: Path) -> list[dict]:
             y_labeled[L_idx] = y[L_idx]
             y_true_U = y[U_idx]
 
-            solver = HarmonicSolver(sigma=sigma, solver_type="cholesky", epsilon_reg=1e-10)
+            solver = HarmonicSolver(sigma=sigma, epsilon_reg=1e-10)
             y_pred_thresh_full = solver.fit_predict(
                 X, y_labeled, decision_rule="thresh", compute_cond=True
             )

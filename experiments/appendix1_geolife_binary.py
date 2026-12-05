@@ -86,7 +86,7 @@ def run_appendix1_geolife_binary() -> list[dict[str, Any]]:
     sigma_fix = float(factor * d_med)
 
     # Pre-check graph degree and Laplacian conditioning (without using test labels)
-    solver_check = HarmonicSolver(sigma=sigma_fix, k_neighbors=None, solver_type="cholesky")
+    solver_check = HarmonicSolver(sigma=sigma_fix, k_neighbors=None)
     W_full = solver_check.build_weight_matrix(X)
     degs = np.sum(W_full, axis=1)
     deg_min = float(np.min(degs))
@@ -99,7 +99,7 @@ def run_appendix1_geolife_binary() -> list[dict[str, Any]]:
     if deg_min <= 0.0 or not np.isfinite(cond0) or cond0 > 1e14:
         factor = 0.70
         sigma_fix = float(factor * d_med)
-        solver_check = HarmonicSolver(sigma=sigma_fix, k_neighbors=None, solver_type="cholesky")
+        solver_check = HarmonicSolver(sigma=sigma_fix, k_neighbors=None)
         W_full = solver_check.build_weight_matrix(X)
         print(f"  [Fallback] Adjusted factor to {factor:.2f} -> sigma_fix = {sigma_fix:.4f}")
 
@@ -129,7 +129,7 @@ def run_appendix1_geolife_binary() -> list[dict[str, Any]]:
         {"name": "Geolife_bin (trajectory-wise, 3 traj/class)", "split_mode": "trajectory-wise", "n_trajs": 3},
     ]
 
-    solver = HarmonicSolver(sigma=sigma_fix, k_neighbors=None, solver_type="cholesky")
+    solver = HarmonicSolver(sigma=sigma_fix, k_neighbors=None)
     summary_rows: list[dict[str, Any]] = []
     map_trial0_data: dict[str, Any] = {}
     hist_data: dict[str, Any] = {}

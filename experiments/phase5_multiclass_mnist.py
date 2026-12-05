@@ -101,7 +101,7 @@ def _compute_phase5_multiclass(metrics_dir: Path) -> None:
         d_med = compute_median_distance(X, max_samples=2000, seed=42)
         sigma = SIGMA_FACTOR_MNIST * d_med
 
-        solver = HarmonicSolver(sigma=sigma, k_neighbors=None, solver_type="cholesky", epsilon_reg=1e-10)
+        solver = HarmonicSolver(sigma=sigma, k_neighbors=None, epsilon_reg=1e-10)
 
         t_w0 = time.perf_counter()
         W = solver.build_weight_matrix(X)

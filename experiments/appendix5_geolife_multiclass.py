@@ -72,7 +72,7 @@ def _select_operational_sigma_no_leakage(X: np.ndarray, d_med: float) -> tuple[f
     """
     factors = [0.15, 0.20, 0.25, 0.35, 0.50]
     sweep_info: list[dict[str, Any]] = []
-    solver_tmp = HarmonicSolver(sigma=1.0, k_neighbors=None, solver_type="cholesky")
+    solver_tmp = HarmonicSolver(sigma=1.0, k_neighbors=None)
     for fac in factors:
         sig = float(fac * d_med)
         W = solver_tmp.build_weight_matrix(X, sigma=sig)
@@ -156,7 +156,7 @@ def run_appendix5_geolife_multiclass() -> tuple[list[dict[str, Any]], list[dict[
         op_factor, op_sigma, sweep_info = _select_operational_sigma_no_leakage(X, d_med)
         print(f"  Selected operational scale: factor={op_factor:.2f} -> sigma={op_sigma:.4f}")
 
-        solver = HarmonicSolver(sigma=op_sigma, k_neighbors=None, solver_type="cholesky")
+        solver = HarmonicSolver(sigma=op_sigma, k_neighbors=None)
         print(f"  Precomputing dense W ({n_samples} x {n_samples})...")
         W = solver.build_weight_matrix(X)
 

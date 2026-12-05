@@ -130,7 +130,6 @@ def _run_phase4a_knn_scan(metrics_dir: Path, figures_dir: Path) -> None:
                 sigma=sigma,
                 k_neighbors=k_val,
                 knn_symmetrization="average",
-                solver_type="cholesky",
                 epsilon_reg=1e-10,
             )
             W = solver.build_weight_matrix(X)

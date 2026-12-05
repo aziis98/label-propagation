@@ -78,7 +78,7 @@ def run_appendix2_geolife_lu() -> list[dict[str, Any]]:
     u_grid = [100, 250, 500, 1000, 2000]
     n_trials = 10
 
-    solver_base = HarmonicSolver(sigma=sigma, k_neighbors=None, solver_type="cholesky")
+    solver_base = HarmonicSolver(sigma=sigma, k_neighbors=None)
     print("  Precomputing dense W_pool (2200 x 2200)...")
     W_pool = solver_base.build_weight_matrix(X_pool)
 

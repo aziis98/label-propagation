@@ -103,7 +103,6 @@ def run_appendix4_geolife_knn() -> tuple[list[dict[str, Any]], list[dict[str, An
             sigma=sigma,
             k_neighbors=k_val,
             knn_symmetrization="average",
-            solver_type="cholesky",
             epsilon_reg=1e-10,
         )
         W = solver.build_weight_matrix(X)

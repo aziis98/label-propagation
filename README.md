@@ -93,7 +93,7 @@ uv run python experiments/appendix0_geolife_prep.py --raw-dir "data/raw/Geolife 
 - **Phase 2 (`phase2_lu_sensitivity.py`):** Joint $(l, u)$ sensitivity analysis on a nested grid compared against a supervised `1-NN` baseline.
 - **Phase 3 (`phase3_sigma_study.py`):** Scale selection and learning ($\sigma$ / $\boldsymbol{\sigma}$) on `MNIST_bin` (`l=92` and `l=10`): manual search, entropy minimization on PageRank-regularized $\tilde{P}$, direct gradient with shared LU factorization, and anisotropic **Adjoint** gradient descent.
 - **Phase 4 (`phase4_knn_toy2d.py`):** Sparse symmetrized $k$-NN graphs (`average` vs `union`) vs dense RBF on 2D manifolds.
-- **Phase 5 (`phase5_multiclass_mnist.py`):** 10-class MNIST classification (`Balanced` vs `Imbalanced`), unit class-mass conservation (Proposition 2), and per-class recall analysis.
+- **Phase 5 (`phase5_multiclass_mnist.py`):** 10-class MNIST classification (`Balanced` vs `Imbalanced`), row-wise harmonic probability conservation, and per-class recall analysis.
 - **Geolife Appendix (`appendix0` – `appendix5`):** End-to-end replication on real Beijing GPS trajectories (`walk`, `bike`, `bus`, `car/taxi`) with physical kinematic features $[x_m, y_m, v, a, \Delta\theta, z]$, anti-leakage EDA, *trajectory-disjoint* splits, and ARD interpretation of learned scales.
 
 See [`docs/REPOSITORY_STRUCTURE.md`](docs/REPOSITORY_STRUCTURE.md) for full details on directory organization and Git workflow.

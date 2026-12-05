@@ -119,7 +119,7 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
             L_idx, U_idx = sample_stratified_split(y, l=l_val, u=None, seed=s)
             splits[l_val].append((L_idx, U_idx, _make_labeled_array(n_samples, L_idx, y)))
 
-    solver = HarmonicSolver(sigma=sigma_fix, k_neighbors=None, solver_type="cholesky")
+    solver = HarmonicSolver(sigma=sigma_fix, k_neighbors=None)
 
     # -------------------------------------------------------------------------
     # BLOCK 0: Gradient Verification

@@ -136,7 +136,7 @@ def run_phase3_sigma_study() -> None:
             y_lab = _make_labeled_array(n_samples, L_idx, y)
             splits[l_val].append((L_idx, U_idx, y_lab))
 
-    solver = HarmonicSolver(sigma=sigma_fix, k_neighbors=None, solver_type="cholesky", epsilon_reg=1e-10)
+    solver = HarmonicSolver(sigma=sigma_fix, k_neighbors=None, epsilon_reg=1e-10)
 
     # -------------------------------------------------------------------------
     # BLOCCO 0: Gradient Verification (Direct vs FD, Adjoint vs FD, Direct vs Adjoint)

@@ -36,10 +36,8 @@ class HarmonicSolver:
     def __init__(
         self,
         sigma: float | np.ndarray = 1.0,
-        metric: str = "rbf",
         k_neighbors: int | None = None,
         knn_symmetrization: Literal["average", "union"] = "average",
-        solver_type: Literal["cholesky", "lu", "solve"] = "cholesky",
         epsilon_reg: float = 1e-10,
     ) -> None:
         if knn_symmetrization not in ("average", "union"):
@@ -50,10 +48,8 @@ class HarmonicSolver:
             raise ValueError(f"k_neighbors must be >= 1 or None, got {k_neighbors}.")
 
         self.sigma = sigma
-        self.metric = metric
         self.k_neighbors = k_neighbors
         self.knn_symmetrization = knn_symmetrization
-        self.solver_type = solver_type
         self.epsilon_reg = epsilon_reg
 
         # Learned / diagnostic attributes
@@ -312,7 +308,6 @@ class HarmonicSolver:
             u_comps = comp_labels[U_idx]
             l_comps = comp_labels[L_idx]
 
-            any_fallback = False
             for c_id in seed_comps:
                 u_local_mask = (u_comps == c_id)
                 if not np.any(u_local_mask):
@@ -327,14 +322,11 @@ class HarmonicSolver:
                 W_UL_sub = W[np.ix_(U_sub, L_sub)]
                 RHS_sub = W_UL_sub @ F_L[l_local_mask]
 
-                F_U_sub, used_fallback = self._solve_spd_block(Delta_sub, RHS_sub)
-                if used_fallback:
-                    any_fallback = True
+                F_U_sub, _ = self._solve_spd_block(Delta_sub, RHS_sub)
                 F_U[u_local_mask] = F_U_sub
 
             self.is_singular_ = True
             self.cond_number_ = np.inf if compute_cond else None
-            _ = any_fallback
 
         # Clean up only tiny floating-point overshoot outside [0, 1] without masking real errors
         F_U = np.clip(F_U, 0.0, 1.0)
@@ -347,7 +339,7 @@ class HarmonicSolver:
     @staticmethod
     def verify_harmonic_probabilities(F_U: np.ndarray) -> dict[str, Any]:
         """
-        Verify Proposition 2 (conservation of harmonic probability mass per row):
+        Verify harmonic probability conservation per row (Sec. 2, Zhu et al. 2003):
             sum_{c=1}^C F_U(i, c) = 1  and  0 <= F_U(i, c) <= 1 for all i in U.
         """
         if len(F_U) == 0:
@@ -647,7 +639,7 @@ class HarmonicSolver:
     ) -> tuple[float, float | np.ndarray] | tuple[float, float | np.ndarray, dict[str, Any]]:
         """
         Method 3: Direct (Forward) gradient of H_eps(f_tilde) wrt log-scales theta_d = log(sigma_d)
-        (Theorem 3 of Zhu, Ghahramani, Lafferty 2003).
+        (Eq. 12-14 of Zhu, Ghahramani, Lafferty 2003).
 
         Solves (I - P_tilde_UU) (df_u / dtheta_d) = r_d for each requested dimension
         and evaluates dH / dtheta_d = g^T (df_u / dtheta_d).
@@ -750,7 +742,7 @@ class HarmonicSolver:
     ) -> tuple[float, float | np.ndarray] | tuple[float, float | np.ndarray, dict[str, Any]]:
         """
         Method 4: Adjoint gradient of H_eps(f_tilde) wrt log-scales theta_d = log(sigma_d)
-        (Corollary 1 of Zhu, Ghahramani, Lafferty 2003).
+        (adjoint formulation of Eq. 12-14 of Zhu, Ghahramani, Lafferty 2003).
 
         Solves a SINGLE transposed linear system (I - P_tilde_UU)^T lambda = g
         reusing the LU factorization of (I - P_tilde_UU), then computes all m
@@ -825,7 +817,7 @@ class HarmonicSolver:
         fd_dim_indices: np.ndarray | list[int] | None = None,
     ) -> dict[str, Any]:
         """
-        Verify analytical Direct (Theorem 3) and Adjoint (Corollary 1) gradients
+        Verify analytical Direct (Eq. 12-14) and Adjoint gradients
         against central finite differences (delta=1e-6) and against each other.
         """
         _, m = X.shape
