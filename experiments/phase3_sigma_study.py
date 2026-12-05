@@ -46,8 +46,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from tqdm import tqdm
+
 from src.datasets import compute_median_distance, load_mnist_binary, sample_stratified_split
-from src.experiment_utils import cached_step
+from src.experiment_utils import cached_step, write_csv
 from src.harmonic_solver import HarmonicSolver
 
 
@@ -59,11 +61,7 @@ EPS_PAGERANK = 0.01
 def _save_csv(path: Path, rows: list[dict[str, Any]]) -> None:
     if not rows:
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        writer.writerows(rows)
+    write_csv(path, list(rows[0].keys()), rows)
 
 
 def _compute_cmn_metrics(f_tilde: np.ndarray, y_U: np.ndarray) -> dict[str, float]:
@@ -281,7 +279,10 @@ def run_phase3_sigma_study() -> None:
 
     # Time building the 25 weight matrices once (included in per-split Method 2 time_sec)
     t_wg0 = time.perf_counter()
-    W_diag_grid = [solver.build_weight_matrix(X, sigma=float(sig), k_neighbors=None) for sig in sigma_grid]
+    W_diag_grid = [
+        solver.build_weight_matrix(X, sigma=float(sig), k_neighbors=None)
+        for sig in tqdm(sigma_grid, desc="Phase 3 | 1D W_grid", leave=False)
+    ]
     t_build_grid = time.perf_counter() - t_wg0
 
     scan_1d_rows: list[dict[str, Any]] = []
@@ -448,7 +449,7 @@ def run_phase3_sigma_study() -> None:
     d_list = [1, 16, 64, 256, 784]
     bench_rows: list[dict[str, Any]] = []
 
-    for d_val in d_list:
+    for d_val in tqdm(d_list, desc="Phase 3 | Gradient benchmark", leave=False):
         dims = active_idx[:d_val] if d_val < n_features else np.arange(n_features, dtype=int)
 
         # Direct (LU reused)
@@ -555,7 +556,9 @@ def run_phase3_sigma_study() -> None:
         u_val = n_samples - l_val
 
         # --- Method 3: Direct GD 1D ---
-        for t_idx, (_, _, y_lab) in enumerate(splits[l_val]):
+        for t_idx, (_, _, y_lab) in enumerate(
+            tqdm(splits[l_val], desc=f"Phase 3 | Direct GD 1D (l={l_val})", leave=False)
+        ):
             opt3 = solver.optimize_sigma_entropy(
                 X,
                 y_lab,
@@ -611,7 +614,9 @@ def run_phase3_sigma_study() -> None:
 
         # --- Method 4: Adjoint GD 784D ---
         sigma_init_vec = np.full(n_features, sigma_fix, dtype=np.float64)
-        for t_idx, (_, _, y_lab) in enumerate(splits[l_val]):
+        for t_idx, (_, _, y_lab) in enumerate(
+            tqdm(splits[l_val], desc=f"Phase 3 | Adjoint GD 784D (l={l_val})", leave=False)
+        ):
             opt4 = solver.optimize_sigma_entropy(
                 X,
                 y_lab,
