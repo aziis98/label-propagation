@@ -28,6 +28,7 @@ from sklearn.metrics import (
     f1_score,
 )
 from sklearn.neighbors import KNeighborsClassifier
+from tqdm import tqdm
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -38,7 +39,7 @@ from src.datasets import (
     load_mnist_multiclass,
     sample_multiclass_split,
 )
-from src.experiment_utils import cached_step
+from src.experiment_utils import cached_step, write_csv
 from src.harmonic_solver import HarmonicSolver
 
 
@@ -66,24 +67,15 @@ SCENARIOS = [
 def _save_csv(path: Path, rows: list[dict]) -> None:
     if not rows:
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        writer.writerows(rows)
+    write_csv(path, list(rows[0].keys()), rows)
 
 
-@cached_step("Phase 5 (Multiclass MNIST)")
-def run_phase5_multiclass_mnist() -> None:
+@cached_step("Phase 5a (Compute Multiclass MNIST)")
+def _compute_phase5_multiclass(metrics_dir: Path) -> None:
     print("=" * 90)
     print("PHASE 5: Multiclass Harmonic Energy Minimization on 10-Class MNIST (Thresh vs CMN)")
     print("Zhu, Ghahramani, Lafferty (ICML 2003)")
     print("=" * 90)
-
-    metrics_dir = PROJECT_ROOT / "results" / "metrics"
-    figures_dir = PROJECT_ROOT / "results" / "figures"
-    metrics_dir.mkdir(parents=True, exist_ok=True)
-    figures_dir.mkdir(parents=True, exist_ok=True)
 
     l_grid = [10, 20, 40, 80, 120, 200]
     n_trials = 10
@@ -138,7 +130,7 @@ def run_phase5_multiclass_mnist() -> None:
             "bal_1_m": [], "bal_1_s": [],
         }
 
-        for l_val in l_grid:
+        for l_val in tqdm(l_grid, desc=f"Phase 5 | {sc_name}", leave=False):
             u_val = n_total - l_val
 
             acc_t_list, bal_t_list, f1_t_list = [], [], []
@@ -309,9 +301,41 @@ def run_phase5_multiclass_mnist() -> None:
     _save_csv(diag_csv, mass_diag_rows)
     with open(cm_json, "w", encoding="utf-8") as f:
         json.dump(cm_export, f, indent=2)
+
+    plot_cache = {
+        "diag_l": diag_l,
+        "plot_curves": plot_curves,
+        "plot_diag": {
+            k: {dk: (dv.tolist() if isinstance(dv, np.ndarray) else dv) for dk, dv in v.items()}
+            for k, v in plot_diag.items()
+        },
+        "plot_cms": {
+            k: {dk: (dv.tolist() if isinstance(dv, np.ndarray) else dv) for dk, dv in v.items()}
+            for k, v in plot_cms.items()
+        },
+    }
+    with open(metrics_dir / "phase5_plot_cache.json", "w", encoding="utf-8") as f:
+        json.dump(plot_cache, f)
+
     print(f"\n[OK] Saved {curves_csv}")
     print(f"[OK] Saved {diag_csv}")
     print(f"[OK] Saved {cm_json}")
+
+
+@cached_step("Phase 5b (Plot Figures)")
+def _plot_phase5_figures(metrics_dir: Path, figures_dir: Path) -> None:
+    with open(metrics_dir / "phase5_plot_cache.json", "r", encoding="utf-8") as f:
+        cache = json.load(f)
+    diag_l = cache["diag_l"]
+    plot_curves = cache["plot_curves"]
+    plot_diag = {
+        k: {dk: (np.array(dv) if isinstance(dv, list) else dv) for dk, dv in v.items()}
+        for k, v in cache["plot_diag"].items()
+    }
+    plot_cms = {
+        k: {dk: (np.array(dv) if isinstance(dv, list) else dv) for dk, dv in v.items()}
+        for k, v in cache["plot_cms"].items()
+    }
 
     # =========================================================================
     # FIGURE 1: 2x2 Multiclass Learning Curves (Global & Balanced Accuracy)
@@ -466,6 +490,16 @@ def run_phase5_multiclass_mnist() -> None:
     print("\n" + "=" * 90)
     print("PHASE 5 COMPLETE.")
     print("=" * 90)
+
+
+def run_phase5_multiclass_mnist() -> None:
+    metrics_dir = PROJECT_ROOT / "results" / "metrics"
+    figures_dir = PROJECT_ROOT / "results" / "figures"
+    metrics_dir.mkdir(parents=True, exist_ok=True)
+    figures_dir.mkdir(parents=True, exist_ok=True)
+
+    _compute_phase5_multiclass(metrics_dir)
+    _plot_phase5_figures(metrics_dir, figures_dir)
 
 
 if __name__ == "__main__":
