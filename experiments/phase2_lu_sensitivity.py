@@ -18,6 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.neighbors import KNeighborsClassifier
+from tqdm import tqdm
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -28,7 +29,7 @@ from src.datasets import (
     generate_nested_splits,
     load_dataset,
 )
-from src.experiment_utils import cached_step
+from src.experiment_utils import cached_step, write_csv
 from src.harmonic_solver import HarmonicSolver
 
 FIXED_SIGMA_FACTORS = {
@@ -39,71 +40,63 @@ FIXED_SIGMA_FACTORS = {
 }
 
 
+PHASE2_DATASETS_SPECS = [
+    {
+        "name": "Two Spirals",
+        "key": "spirals",
+        "n_pool": 600,
+        "l_grid": [2, 4, 8, 16, 32],
+        "u_grid": [40, 80, 160, 320, 500],
+        "factor": FIXED_SIGMA_FACTORS["spirals"],
+        "l_slice_curves": [2, 4, 8],
+    },
+    {
+        "name": "Two Moons",
+        "key": "moons",
+        "n_pool": 600,
+        "l_grid": [2, 4, 8, 16, 32],
+        "u_grid": [40, 80, 160, 320, 500],
+        "factor": FIXED_SIGMA_FACTORS["moons"],
+        "l_slice_curves": [2, 4, 8],
+    },
+    {
+        "name": "Concentric Circles",
+        "key": "circles",
+        "n_pool": 600,
+        "l_grid": [2, 4, 8, 16, 32],
+        "u_grid": [40, 80, 160, 320, 500],
+        "factor": FIXED_SIGMA_FACTORS["circles"],
+        "l_slice_curves": [2, 4, 8],
+    },
+    {
+        "name": "MNIST_bin",
+        "key": "mnist",
+        "n_pool": 2200,
+        "l_grid": [2, 6, 10, 20, 40, 80],
+        "u_grid": [100, 250, 500, 1000, 2000],
+        "factor": FIXED_SIGMA_FACTORS["mnist"],
+        "l_slice_curves": [2, 6, 10],
+    },
+]
+
+
 def _save_csv(path: Path, rows: list[dict]) -> None:
     if not rows:
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        writer.writerows(rows)
+    write_csv(path, list(rows[0].keys()), rows)
 
 
-@cached_step("Phase 2 ((l, u) Sensitivity)")
-def run_phase2_sensitivity() -> list[dict]:
+@cached_step("Phase 2a (Compute (l, u) Grid)")
+def _compute_phase2_grid(metrics_dir: Path) -> list[dict]:
     print("=" * 85)
     print("PHASE 2: Joint (l, u) Sensitivity & 1-NN Baseline Comparison (Zhu et al. 2003)")
     print("=" * 85)
 
-    metrics_dir = PROJECT_ROOT / "results" / "metrics"
-    figures_dir = PROJECT_ROOT / "results" / "figures"
-    metrics_dir.mkdir(parents=True, exist_ok=True)
-    figures_dir.mkdir(parents=True, exist_ok=True)
-
     n_trials = 10
-    datasets_specs = [
-        {
-            "name": "Two Spirals",
-            "key": "spirals",
-            "n_pool": 600,
-            "l_grid": [2, 4, 8, 16, 32],
-            "u_grid": [40, 80, 160, 320, 500],
-            "factor": FIXED_SIGMA_FACTORS["spirals"],
-            "l_slice_curves": [2, 4, 8],
-        },
-        {
-            "name": "Two Moons",
-            "key": "moons",
-            "n_pool": 600,
-            "l_grid": [2, 4, 8, 16, 32],
-            "u_grid": [40, 80, 160, 320, 500],
-            "factor": FIXED_SIGMA_FACTORS["moons"],
-            "l_slice_curves": [2, 4, 8],
-        },
-        {
-            "name": "Concentric Circles",
-            "key": "circles",
-            "n_pool": 600,
-            "l_grid": [2, 4, 8, 16, 32],
-            "u_grid": [40, 80, 160, 320, 500],
-            "factor": FIXED_SIGMA_FACTORS["circles"],
-            "l_slice_curves": [2, 4, 8],
-        },
-        {
-            "name": "MNIST_bin",
-            "key": "mnist",
-            "n_pool": 2200,
-            "l_grid": [2, 6, 10, 20, 40, 80],
-            "u_grid": [100, 250, 500, 1000, 2000],
-            "factor": FIXED_SIGMA_FACTORS["mnist"],
-            "l_slice_curves": [2, 6, 10],
-        },
-    ]
-
     all_grid_rows = []
-    datasets_results = {}
+    tensor_cache: dict[str, np.ndarray] = {}
 
-    for d_spec in datasets_specs:
+    for d_spec in PHASE2_DATASETS_SPECS:
         d_name = d_spec["name"]
         d_key = d_spec["key"]
         n_pool = d_spec["n_pool"]
@@ -129,66 +122,82 @@ def run_phase2_sensitivity() -> list[dict]:
         cmn_tensor = np.zeros((len(l_grid), len(u_grid), n_trials), dtype=np.float64)
         knn_tensor = np.zeros((len(l_grid), len(u_grid), n_trials), dtype=np.float64)
 
-        for l_idx, l in enumerate(l_grid):
-            for u_idx, u in enumerate(u_grid):
-                for t in range(n_trials):
-                    L_sub, U_sub = trials_splits[t][(l, u)]
-                    sub_nodes = np.concatenate([L_sub, U_sub])
-                    # Re-index to local 0 ... (l + u - 1)
-                    local_L = np.arange(l)
-                    local_U = np.arange(l, l + u)
+        total_cells = len(l_grid) * len(u_grid)
+        with tqdm(total=total_cells, desc=f"Phase 2 | {d_name}", leave=False) as pbar:
+            for l_idx, l in enumerate(l_grid):
+                for u_idx, u in enumerate(u_grid):
+                    for t in range(n_trials):
+                        L_sub, U_sub = trials_splits[t][(l, u)]
+                        sub_nodes = np.concatenate([L_sub, U_sub])
+                        # Re-index to local 0 ... (l + u - 1)
+                        local_L = np.arange(l)
+                        local_U = np.arange(l, l + u)
 
-                    y_L = y_pool[L_sub]
-                    y_U = y_pool[U_sub]
+                        y_L = y_pool[L_sub]
+                        y_U = y_pool[U_sub]
 
-                    # 1. CMN Harmonic Prediction using sliced W_pool sub-block
-                    W_sub = W_pool[np.ix_(sub_nodes, sub_nodes)]
-                    F_L = np.zeros((l, 2), dtype=np.float64)
-                    for c_idx, c_val in enumerate([0, 1]):
-                        F_L[y_L == c_val, c_idx] = 1.0
+                        # 1. CMN Harmonic Prediction using sliced W_pool sub-block
+                        W_sub = W_pool[np.ix_(sub_nodes, sub_nodes)]
+                        F_L = np.zeros((l, 2), dtype=np.float64)
+                        for c_idx, c_val in enumerate([0, 1]):
+                            F_L[y_L == c_val, c_idx] = 1.0
 
-                    F_U = solver_base.solve_harmonic(W_sub, local_L, local_U, F_L)
-                    # CMN decision
-                    pred_cmn = solver_base.predict_cmn(F_U, y_L)
-                    acc_cmn = float(np.mean(pred_cmn == y_U))
-                    cmn_tensor[l_idx, u_idx, t] = acc_cmn
+                        F_U = solver_base.solve_harmonic(W_sub, local_L, local_U, F_L)
+                        # CMN decision
+                        pred_cmn = solver_base.predict_cmn(F_U, y_L)
+                        acc_cmn = float(np.mean(pred_cmn == y_U))
+                        cmn_tensor[l_idx, u_idx, t] = acc_cmn
 
-                    # 2. 1-NN Supervised Baseline (trained only on X[L_sub], evaluated on X[U_sub])
-                    knn = KNeighborsClassifier(n_neighbors=1, metric="euclidean")
-                    knn.fit(X_pool[L_sub], y_L)
-                    pred_1nn = knn.predict(X_pool[U_sub])
-                    acc_1nn = float(np.mean(pred_1nn == y_U))
-                    knn_tensor[l_idx, u_idx, t] = acc_1nn
+                        # 2. 1-NN Supervised Baseline (trained only on X[L_sub], evaluated on X[U_sub])
+                        knn = KNeighborsClassifier(n_neighbors=1, metric="euclidean")
+                        knn.fit(X_pool[L_sub], y_L)
+                        pred_1nn = knn.predict(X_pool[U_sub])
+                        acc_1nn = float(np.mean(pred_1nn == y_U))
+                        knn_tensor[l_idx, u_idx, t] = acc_1nn
 
-                mean_cmn = float(np.mean(cmn_tensor[l_idx, u_idx]))
-                std_cmn = float(np.std(cmn_tensor[l_idx, u_idx]))
-                mean_knn = float(np.mean(knn_tensor[l_idx, u_idx]))
-                std_knn = float(np.std(knn_tensor[l_idx, u_idx]))
+                    mean_cmn = float(np.mean(cmn_tensor[l_idx, u_idx]))
+                    std_cmn = float(np.std(cmn_tensor[l_idx, u_idx]))
+                    mean_knn = float(np.mean(knn_tensor[l_idx, u_idx]))
+                    std_knn = float(np.std(knn_tensor[l_idx, u_idx]))
 
-                all_grid_rows.append({
-                    "dataset": d_name,
-                    "l": l,
-                    "u": u,
-                    "acc_cmn_mean": mean_cmn,
-                    "acc_cmn_std": std_cmn,
-                    "acc_1nn_mean": mean_knn,
-                    "acc_1nn_std": std_knn,
-                })
+                    all_grid_rows.append({
+                        "dataset": d_name,
+                        "l": l,
+                        "u": u,
+                        "acc_cmn_mean": mean_cmn,
+                        "acc_cmn_std": std_cmn,
+                        "acc_1nn_mean": mean_knn,
+                        "acc_1nn_std": std_knn,
+                    })
+                    pbar.update(1)
 
-            print(f"  l={l:2d} | u_max={u_grid[-1]} -> CMN: {np.mean(cmn_tensor[l_idx, -1])*100:5.2f}% "
-                  f"vs 1-NN: {np.mean(knn_tensor[l_idx, -1])*100:5.2f}%")
+                print(f"  l={l:2d} | u_max={u_grid[-1]} -> CMN: {np.mean(cmn_tensor[l_idx, -1])*100:5.2f}% "
+                      f"vs 1-NN: {np.mean(knn_tensor[l_idx, -1])*100:5.2f}%")
 
-        datasets_results[d_name] = {
-            "l_grid": l_grid,
-            "u_grid": u_grid,
-            "cmn_tensor": cmn_tensor,
-            "knn_tensor": knn_tensor,
-            "l_slice_curves": d_spec["l_slice_curves"],
-        }
+        tensor_cache[f"{d_key}_cmn"] = cmn_tensor
+        tensor_cache[f"{d_key}_knn"] = knn_tensor
 
     csv_out = metrics_dir / "phase2_lu_grid.csv"
     _save_csv(csv_out, all_grid_rows)
+    np.savez_compressed(metrics_dir / "phase2_tensors.npz", **tensor_cache)
     print(f"\n[OK] Grid metrics saved to {csv_out}")
+    return all_grid_rows
+
+
+@cached_step("Phase 2b (Plot Figures)")
+def _plot_phase2_figures(metrics_dir: Path, figures_dir: Path) -> None:
+    cache = np.load(metrics_dir / "phase2_tensors.npz")
+    datasets_specs = PHASE2_DATASETS_SPECS
+    datasets_results = {
+        d_spec["name"]: {
+            "l_grid": d_spec["l_grid"],
+            "u_grid": d_spec["u_grid"],
+            "cmn_tensor": cache[f"{d_spec['key']}_cmn"],
+            "knn_tensor": cache[f"{d_spec['key']}_knn"],
+            "l_slice_curves": d_spec["l_slice_curves"],
+        }
+        for d_spec in datasets_specs
+    }
 
     # =========================================================================
     # FIGURE 1: 2x2 Heatmaps of Acc_CMN (l, u)
@@ -318,7 +327,17 @@ def run_phase2_sensitivity() -> list[dict]:
     print("\n" + "=" * 85)
     print("PHASE 2 COMPLETE.")
     print("=" * 85)
-    return all_grid_rows
+
+
+def run_phase2_sensitivity() -> list[dict] | None:
+    metrics_dir = PROJECT_ROOT / "results" / "metrics"
+    figures_dir = PROJECT_ROOT / "results" / "figures"
+    metrics_dir.mkdir(parents=True, exist_ok=True)
+    figures_dir.mkdir(parents=True, exist_ok=True)
+
+    rows = _compute_phase2_grid(metrics_dir)
+    _plot_phase2_figures(metrics_dir, figures_dir)
+    return rows
 
 
 if __name__ == "__main__":
