@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import csv
 import functools
+import hashlib
+import inspect
 import json
 import os
 import re
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -32,6 +35,22 @@ def set_force_recompute(force: bool) -> None:
 def is_force_recompute() -> bool:
     """Return True when cached steps should be recomputed."""
     return _FORCE_RECOMPUTE
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _sha256_func(func: Callable[..., Any]) -> str | None:
+    try:
+        src = inspect.getsource(func)
+    except (OSError, TypeError):
+        return None
+    return hashlib.sha256(src.encode("utf-8")).hexdigest()
 
 
 def _is_write_open(mode: Any, flags: Any) -> bool:
@@ -71,32 +90,56 @@ def _manifest_path(step_name: str) -> Path:
     return CACHE_DIR / f"{slug}.json"
 
 
+def _cache_valid(manifest: Path, code_hash: str | None) -> tuple[bool, int]:
+    if not manifest.exists():
+        return False, 0
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return False, 0
+        if code_hash is not None and data.get("code_sha256") != code_hash:
+            return False, 0
+        outputs = data.get("outputs", {})
+        if not isinstance(outputs, dict) or not outputs:
+            return False, 0
+        for rel_path, meta in outputs.items():
+            p = PROJECT_ROOT / rel_path
+            if not p.exists():
+                return False, 0
+            if isinstance(meta, dict):
+                if meta.get("size") is not None and p.stat().st_size != meta["size"]:
+                    return False, 0
+                if meta.get("sha256") is not None and _sha256_file(p) != meta["sha256"]:
+                    return False, 0
+        return True, len(outputs)
+    except (OSError, json.JSONDecodeError, TypeError):
+        return False, 0
+
+
 def cached_step(name: str | None = None) -> Callable[[F], F]:
-    """Skip an experiment step when all previously recorded outputs under results/ still exist.
+    """Skip an experiment step when its code checksum and all recorded outputs match.
 
     Uses ``sys.addaudithook`` to automatically record files written under ``results/``
-    and stores a manifest in ``results/.cache/<step>.json``. Bypassed when
-    ``set_force_recompute(True)`` is set or ``LABEL_PROP_FORCE=1``.
+    and stores a manifest (code SHA-256 + per-file SHA-256/size) in
+    ``results/.cache/<step>.json``. Bypassed when ``set_force_recompute(True)``
+    is set or ``LABEL_PROP_FORCE=1``.
     """
 
     def decorator(func: F) -> F:
         step_name = name or func.__name__
         manifest = _manifest_path(step_name)
+        code_hash = _sha256_func(func)
 
         @functools.wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
-            if not _FORCE_RECOMPUTE and manifest.exists():
-                try:
-                    recorded = json.loads(manifest.read_text(encoding="utf-8"))
-                    paths = [PROJECT_ROOT / p for p in recorded]
-                    if paths and all(p.exists() for p in paths):
-                        print(
-                            f"[CACHE HIT] {step_name}: all {len(paths)} output(s) exist. "
-                            "Pass --force to recompute."
-                        )
-                        return None
-                except (OSError, json.JSONDecodeError, TypeError):
-                    pass
+            if not _FORCE_RECOMPUTE:
+                valid, n_outputs = _cache_valid(manifest, code_hash)
+                if valid:
+                    print(
+                        f"[CACHE HIT] {step_name}: code & {n_outputs} output(s) verified. "
+                        "Pass --force to recompute."
+                    )
+                    return None
 
             _ensure_audit_hook()
             recorded_paths: set[Path] = set()
@@ -106,14 +149,24 @@ def cached_step(name: str | None = None) -> Callable[[F], F]:
             finally:
                 _ACTIVE_RECORDERS.pop()
 
-            written = sorted(
-                p.relative_to(PROJECT_ROOT).as_posix()
-                for p in recorded_paths
-                if p.exists()
-            )
-            if written:
+            outputs_meta: dict[str, dict[str, Any]] = {}
+            for p in sorted(recorded_paths):
+                if p.exists():
+                    rel = p.relative_to(PROJECT_ROOT).as_posix()
+                    outputs_meta[rel] = {
+                        "size": p.stat().st_size,
+                        "sha256": _sha256_file(p),
+                    }
+
+            if outputs_meta:
                 CACHE_DIR.mkdir(parents=True, exist_ok=True)
-                manifest.write_text(json.dumps(written, indent=2) + "\n", encoding="utf-8")
+                payload = {
+                    "step": step_name,
+                    "code_sha256": code_hash,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                    "outputs": outputs_meta,
+                }
+                manifest.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
             return result
 

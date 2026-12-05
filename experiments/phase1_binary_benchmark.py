@@ -22,6 +22,7 @@ matplotlib.use("Agg")  # Headless rendering for automated execution
 import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.metrics import accuracy_score
+from tqdm import tqdm
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -33,7 +34,7 @@ from src.datasets import (
     load_mnist_binary,
     sample_stratified_split,
 )
-from src.experiment_utils import cached_step
+from src.experiment_utils import cached_step, write_csv
 from src.harmonic_solver import HarmonicSolver
 
 # Shared fixed sigma scale factors: sigma = factor * d_med
@@ -48,15 +49,11 @@ FIXED_SIGMA_FACTORS = {
 def _save_csv(path: Path, rows: list[dict]) -> None:
     if not rows:
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        writer.writerows(rows)
+    write_csv(path, list(rows[0].keys()), rows)
 
 
-@cached_step("Phase 1 (Binary Benchmark)")
-def run_phase1_benchmark() -> list[dict]:
+@cached_step("Phase 1a (Compute Metrics)")
+def _compute_phase1_metrics(metrics_dir: Path) -> list[dict]:
     print("=" * 85)
     print("PHASE 1: Harmonic Energy Minimization Binary Benchmark (Thresh vs CMN)")
     print("Zhu, Ghahramani, Lafferty (ICML 2003)")
@@ -89,17 +86,13 @@ def run_phase1_benchmark() -> list[dict]:
         sigma_val = cfg["factor"] * d_med
         sigma_dict[cfg["name"]] = {"sigma": sigma_val, "factor": cfg["factor"], "d_med": d_med}
 
-    metrics_dir = PROJECT_ROOT / "results" / "metrics"
-    figures_dir = PROJECT_ROOT / "results" / "figures"
     metrics_dir.mkdir(parents=True, exist_ok=True)
-    figures_dir.mkdir(parents=True, exist_ok=True)
 
     with open(metrics_dir / "fixed_sigmas.json", "w") as f:
         json.dump(sigma_dict, f, indent=2)
 
     summary_rows = []
-    trial0_toy_data = {}
-    mnist_hist_data = {}
+    plot_arrays: dict[str, np.ndarray] = {}
 
     print("\n[2/4] Running 10 stratified trials per dataset...")
     for cfg in configs:
@@ -117,7 +110,7 @@ def run_phase1_benchmark() -> list[dict]:
         pred1_cmn_list = []
         cond_list = []
 
-        for trial in range(n_trials):
+        for trial in tqdm(range(n_trials), desc=f"Phase 1 | {c_name}", leave=False):
             seed = 42 + trial * 1000
             L_idx, U_idx = sample_stratified_split(y, l=l_count, u=None, seed=seed)
             y_labeled = np.full(n_samples, -1, dtype=int)
@@ -146,27 +139,25 @@ def run_phase1_benchmark() -> list[dict]:
             # Save Trial 0 visual data
             if trial == 0:
                 if k in ("spirals", "moons", "circles"):
-                    trial0_toy_data[c_name] = {
-                        "X": X,
-                        "y": y,
-                        "L_idx": L_idx,
-                        "U_idx": U_idx,
-                        "f_u": f_u_class1,
-                        "y_pred_t": y_pred_thresh_U,
-                        "y_pred_c": y_pred_cmn_U,
-                        "acc_t": acc_t,
-                        "acc_c": acc_c,
-                    }
+                    prefix = f"toy_{k}"
+                    plot_arrays[f"{prefix}_X"] = X
+                    plot_arrays[f"{prefix}_y"] = y
+                    plot_arrays[f"{prefix}_L_idx"] = L_idx
+                    plot_arrays[f"{prefix}_U_idx"] = U_idx
+                    plot_arrays[f"{prefix}_f_u"] = f_u_class1
+                    plot_arrays[f"{prefix}_y_pred_t"] = y_pred_thresh_U
+                    plot_arrays[f"{prefix}_y_pred_c"] = y_pred_cmn_U
+                    plot_arrays[f"{prefix}_acc_t"] = np.array(acc_t)
+                    plot_arrays[f"{prefix}_acc_c"] = np.array(acc_c)
                 elif "l=10" in c_name or "l=2" in c_name:
+                    tag = "l10" if "l=10" in c_name else "l2"
                     q = HarmonicSolver.estimate_priors(y[L_idx], 2)[1]
                     tau_cmn = HarmonicSolver.cmn_effective_threshold(f_u_class1, q)
-                    mnist_hist_data[c_name] = {
-                        "f_u": f_u_class1,
-                        "y_true_U": y_true_U,
-                        "tau_cmn": tau_cmn,
-                        "acc_t": acc_t,
-                        "acc_c": acc_c,
-                    }
+                    plot_arrays[f"mnist_{tag}_f_u"] = f_u_class1
+                    plot_arrays[f"mnist_{tag}_y_true_U"] = y_true_U
+                    plot_arrays[f"mnist_{tag}_tau_cmn"] = np.array(tau_cmn)
+                    plot_arrays[f"mnist_{tag}_acc_t"] = np.array(acc_t)
+                    plot_arrays[f"mnist_{tag}_acc_c"] = np.array(acc_c)
 
         row = {
             "dataset": c_name,
@@ -191,19 +182,25 @@ def run_phase1_benchmark() -> list[dict]:
 
     csv_path = metrics_dir / "phase1_summary.csv"
     _save_csv(csv_path, summary_rows)
+    np.savez_compressed(metrics_dir / "phase1_plot_cache.npz", **plot_arrays)
     print(f"\n[OK] Metrics saved to {csv_path}")
+    return summary_rows
 
-    # =========================================================================
-    # PLOT 1: Toy 2D 3x4 Grid (Trial 0)
-    # =========================================================================
+
+@cached_step("Phase 1b (Plot Toy 2D Grid)")
+def _plot_phase1_toy2d(metrics_dir: Path, figures_dir: Path) -> None:
     print("\n[3/4] Generating Toy 2D 3x4 Grid Figure...")
-    toy_order = ["Two Spirals", "Two Moons", "Concentric Circles"]
+    cache = np.load(metrics_dir / "phase1_plot_cache.npz")
+    toy_order = [("Two Spirals", "spirals"), ("Two Moons", "moons"), ("Concentric Circles", "circles")]
     fig, axes = plt.subplots(3, 4, figsize=(18, 13))
 
-    for row_idx, t_name in enumerate(toy_order):
-        d = trial0_toy_data[t_name]
-        X, y = d["X"], d["y"]
-        L_idx, U_idx = d["L_idx"], d["U_idx"]
+    for row_idx, (t_name, key) in enumerate(toy_order):
+        p = f"toy_{key}"
+        X, y = cache[f"{p}_X"], cache[f"{p}_y"]
+        L_idx, U_idx = cache[f"{p}_L_idx"], cache[f"{p}_U_idx"]
+        f_u = cache[f"{p}_f_u"]
+        y_pred_t, y_pred_c = cache[f"{p}_y_pred_t"], cache[f"{p}_y_pred_c"]
+        acc_t, acc_c = float(cache[f"{p}_acc_t"]), float(cache[f"{p}_acc_c"])
 
         # Col 1: Ground Truth + Labeled Seeds
         ax0 = axes[row_idx, 0]
@@ -216,7 +213,7 @@ def run_phase1_benchmark() -> list[dict]:
 
         # Col 2: Continuous Harmonic Potential
         ax1 = axes[row_idx, 1]
-        sc1 = ax1.scatter(X[U_idx, 0], X[U_idx, 1], c=d["f_u"], cmap="viridis", s=18, vmin=0.0, vmax=1.0)
+        sc1 = ax1.scatter(X[U_idx, 0], X[U_idx, 1], c=f_u, cmap="viridis", s=18, vmin=0.0, vmax=1.0)
         ax1.scatter(X[L_idx, 0], X[L_idx, 1], c="red", s=80, marker="o", edgecolors="white", linewidths=1.2)
         ax1.set_title(f"Harmonic Potential $f_u(x)$\nClass 1 Probability", fontsize=11, fontweight="bold")
         fig.colorbar(sc1, ax=ax1, fraction=0.046, pad=0.04)
@@ -224,16 +221,16 @@ def run_phase1_benchmark() -> list[dict]:
 
         # Col 3: Threshold Decision
         ax2 = axes[row_idx, 2]
-        ax2.scatter(X[U_idx, 0], X[U_idx, 1], c=d["y_pred_t"], cmap="coolwarm", s=18, alpha=0.75, edgecolors="k", linewidths=0.2)
+        ax2.scatter(X[U_idx, 0], X[U_idx, 1], c=y_pred_t, cmap="coolwarm", s=18, alpha=0.75, edgecolors="k", linewidths=0.2)
         ax2.scatter(X[L_idx, 0], X[L_idx, 1], c=y[L_idx], cmap="coolwarm", s=130, marker="*", edgecolors="black", linewidths=1.5)
-        ax2.set_title(f"Threshold Decision (0.5)\nAcc(U) = {d['acc_t']*100:.1f}%", fontsize=11, fontweight="bold")
+        ax2.set_title(f"Threshold Decision (0.5)\nAcc(U) = {acc_t*100:.1f}%", fontsize=11, fontweight="bold")
         ax2.set_aspect("equal")
 
         # Col 4: CMN Decision
         ax3 = axes[row_idx, 3]
-        ax3.scatter(X[U_idx, 0], X[U_idx, 1], c=d["y_pred_c"], cmap="coolwarm", s=18, alpha=0.75, edgecolors="k", linewidths=0.2)
+        ax3.scatter(X[U_idx, 0], X[U_idx, 1], c=y_pred_c, cmap="coolwarm", s=18, alpha=0.75, edgecolors="k", linewidths=0.2)
         ax3.scatter(X[L_idx, 0], X[L_idx, 1], c=y[L_idx], cmap="coolwarm", s=130, marker="*", edgecolors="black", linewidths=1.5)
-        ax3.set_title(f"CMN Decision\nAcc(U) = {d['acc_c']*100:.1f}%", fontsize=11, fontweight="bold")
+        ax3.set_title(f"CMN Decision\nAcc(U) = {acc_c*100:.1f}%", fontsize=11, fontweight="bold")
         ax3.set_aspect("equal")
 
     plt.tight_layout()
@@ -242,18 +239,20 @@ def run_phase1_benchmark() -> list[dict]:
     plt.close(fig)
     print(f"  Saved {figures_dir / 'phase1_toy2d_grid.png'} and .pdf")
 
-    # =========================================================================
-    # PLOT 2: MNIST Potential Histograms (l=10 vs l=2)
-    # =========================================================================
-    print("\n[4/4] Generating MNIST Potential Histograms...")
-    fig_hist, axes_h = plt.subplots(1, 2, figsize=(14, 5))
-    h_configs = [("MNIST_bin (l=10)", axes_h[0]), ("MNIST_bin (l=2)", axes_h[1])]
 
-    for title, ax in h_configs:
-        hd = mnist_hist_data[title]
-        f_u = hd["f_u"]
-        y_u = hd["y_true_U"]
-        tau_cmn = hd["tau_cmn"]
+@cached_step("Phase 1c (Plot MNIST Histograms)")
+def _plot_phase1_mnist_hist(metrics_dir: Path, figures_dir: Path) -> None:
+    print("\n[4/4] Generating MNIST Potential Histograms...")
+    cache = np.load(metrics_dir / "phase1_plot_cache.npz")
+    fig_hist, axes_h = plt.subplots(1, 2, figsize=(14, 5))
+    h_configs = [("MNIST_bin (l=10)", "l10", axes_h[0]), ("MNIST_bin (l=2)", "l2", axes_h[1])]
+
+    for title, tag, ax in h_configs:
+        f_u = cache[f"mnist_{tag}_f_u"]
+        y_u = cache[f"mnist_{tag}_y_true_U"]
+        tau_cmn = float(cache[f"mnist_{tag}_tau_cmn"])
+        acc_t = float(cache[f"mnist_{tag}_acc_t"])
+        acc_c = float(cache[f"mnist_{tag}_acc_c"])
 
         bins = np.linspace(0.0, 1.0, 40)
         ax.hist(f_u[y_u == 0], bins=bins, alpha=0.6, color="blue", label="True Class 0 (Digit 1)", density=True)
@@ -263,7 +262,7 @@ def run_phase1_benchmark() -> list[dict]:
         ax.axvline(tau_cmn, color="darkgreen", linestyle="-", linewidth=2.5,
                    label=f"CMN Effective $\\tau_{{CMN}} = {tau_cmn:.3f}$")
 
-        ax.set_title(f"{title}\nAcc: Thresh={hd['acc_t']*100:.1f}% vs CMN={hd['acc_c']*100:.1f}%",
+        ax.set_title(f"{title}\nAcc: Thresh={acc_t*100:.1f}% vs CMN={acc_c*100:.1f}%",
                      fontsize=11, fontweight="bold")
         ax.set_xlabel("Harmonic Score $f_u(x)$ (Class 1)")
         ax.set_ylabel("Density")
@@ -276,17 +275,16 @@ def run_phase1_benchmark() -> list[dict]:
     plt.close(fig_hist)
     print(f"  Saved {figures_dir / 'phase1_mnist_potential_hist.png'} and .pdf")
 
-    print("\n" + "=" * 85)
-    print("PHASE 1 COMPLETE. Summary Table:")
-    print("=" * 85)
-    headers = ["Dataset", "n", "l", "u", "sigma", "Thresh Acc", "CMN Acc", "Delta CMN"]
-    print(f"{headers[0]:<20} | {headers[1]:<4} | {headers[2]:<3} | {headers[3]:<5} | {headers[4]:<7} | {headers[5]:<10} | {headers[6]:<10} | {headers[7]:<9}")
-    print("-" * 85)
-    for r in summary_rows:
-        t_acc = f"{r['acc_thresh_mean']*100:5.2f}%"
-        c_acc = f"{r['acc_cmn_mean']*100:5.2f}%"
-        d_acc = f"{r['delta_cmn']*100:+5.2f}%"
-        print(f"{r['dataset']:<20} | {r['n']:<4} | {r['l']:<3} | {r['u']:<5} | {r['sigma']:<7.4f} | {t_acc:<10} | {c_acc:<10} | {d_acc:<9}")
+
+def run_phase1_benchmark() -> list[dict] | None:
+    metrics_dir = PROJECT_ROOT / "results" / "metrics"
+    figures_dir = PROJECT_ROOT / "results" / "figures"
+    metrics_dir.mkdir(parents=True, exist_ok=True)
+    figures_dir.mkdir(parents=True, exist_ok=True)
+
+    summary_rows = _compute_phase1_metrics(metrics_dir)
+    _plot_phase1_toy2d(metrics_dir, figures_dir)
+    _plot_phase1_mnist_hist(metrics_dir, figures_dir)
     return summary_rows
 
 
