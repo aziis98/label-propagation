@@ -27,6 +27,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.experiment_utils import set_force_recompute
 from experiments.phase1_binary_benchmark import run_phase1_benchmark
 from experiments.phase2_lu_sensitivity import run_phase2_sensitivity
 from experiments.phase3_sigma_study import run_phase3_sigma_study
@@ -52,7 +53,13 @@ def main() -> None:
         choices=["1", "2", "3", "4", "5", "appendix", "all"],
         help="Specify which phase to run ('1', '2', '3', '4', '5', 'appendix', or 'all'). Default: 'all'.",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Recompute steps even if their cached outputs already exist in results/.",
+    )
     args = parser.parse_args()
+    set_force_recompute(args.force)
 
     print("\n" + "=" * 90)
     print(" HARMONIC ENERGY MINIMIZATION — SEMI-SUPERVISED LEARNING (ICML 2003)")

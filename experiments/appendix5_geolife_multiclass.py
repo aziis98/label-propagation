@@ -46,6 +46,7 @@ from src.datasets import (
     sample_multiclass_split,
     sample_trajectory_split,
 )
+from src.experiment_utils import cached_step
 from src.harmonic_solver import HarmonicSolver
 
 
@@ -99,6 +100,20 @@ def _select_operational_sigma_no_leakage(X: np.ndarray, d_med: float) -> tuple[f
     return float(chosen["factor"]), float(chosen["sigma"]), sweep_info
 
 
+@cached_step(
+    outputs=[
+        "results/metrics/appendix5_geolife_class_mass_diagnostics.csv",
+        "results/metrics/appendix5_geolife_confusion_matrices.json",
+        "results/metrics/appendix5_geolife_multiclass_curves.csv",
+        "results/figures/appendix5_geolife_mass_and_confusion.png",
+        "results/figures/appendix5_geolife_mass_and_confusion.pdf",
+        "results/figures/appendix5_geolife_multiclass_curves.png",
+        "results/figures/appendix5_geolife_multiclass_curves.pdf",
+        "results/figures/appendix5_geolife_multiclass_map.png",
+        "results/figures/appendix5_geolife_multiclass_map.pdf",
+    ],
+    name="Appendix 5 (Geolife Multiclass)",
+)
 def run_appendix5_geolife_multiclass() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     t_start = time.perf_counter()
     print("=" * 92)

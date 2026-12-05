@@ -42,6 +42,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.datasets import compute_median_distance, load_geolife, sample_stratified_split, sample_trajectory_split
+from src.experiment_utils import cached_step
 from src.harmonic_solver import HarmonicSolver
 
 
@@ -55,6 +56,15 @@ def _save_csv(path: Path, rows: list[dict[str, Any]]) -> None:
         writer.writerows(rows)
 
 
+@cached_step(
+    outputs=[
+        "results/metrics/appendix0b_geolife_eda_report.json",
+        "results/metrics/appendix0b_geolife_eda_summary.csv",
+        "results/figures/appendix0b_geolife_eda_diagnostics.png",
+        "results/figures/appendix0b_geolife_eda_diagnostics.pdf",
+    ],
+    name="Appendix 0-bis (Geolife EDA)",
+)
 def run_appendix0b_geolife_eda() -> dict[str, Any]:
     t_start = time.perf_counter()
     print("=" * 92)

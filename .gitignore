@@ -18,6 +18,9 @@ data/raw/
 data/Geolife Trajectories 1.3/
 *.plt
 
+# Generated experiment results (metrics & figures)
+results/
+
 # Jupyter
 .ipynb_checkpoints/
 *.ipynb_checkpoints

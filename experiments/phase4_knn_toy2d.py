@@ -31,6 +31,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.datasets import generate_nested_splits, load_dataset, sample_stratified_split
+from src.experiment_utils import cached_step
 from src.harmonic_solver import HarmonicSolver
 
 
@@ -88,6 +89,20 @@ def _draw_graph_edges(ax: plt.Axes, X: np.ndarray, W: np.ndarray, alpha: float =
     ax.add_collection(lc)
 
 
+@cached_step(
+    outputs=[
+        "results/metrics/phase4_dense_vs_best_knn.csv",
+        "results/metrics/phase4_knn_scan.csv",
+        "results/metrics/phase4_knn_vs_dense_l_curve.csv",
+        "results/figures/phase4_knn_accuracy_and_components.png",
+        "results/figures/phase4_knn_accuracy_and_components.pdf",
+        "results/figures/phase4_knn_graph_potential_grid.png",
+        "results/figures/phase4_knn_graph_potential_grid.pdf",
+        "results/figures/phase4_knn_vs_dense_vs_l.png",
+        "results/figures/phase4_knn_vs_dense_vs_l.pdf",
+    ],
+    name="Phase 4 (Sparse k-NN Toy 2D)",
+)
 def run_phase4_knn_toy2d() -> None:
     print("=" * 88)
     print("PHASE 4: Sparse Symmetrized k-NN Graph on 2D Toy Manifolds (Excluding MNIST)")

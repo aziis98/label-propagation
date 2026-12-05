@@ -28,6 +28,7 @@ from src.datasets import (
     generate_nested_splits,
     load_dataset,
 )
+from src.experiment_utils import cached_step
 from src.harmonic_solver import HarmonicSolver
 
 FIXED_SIGMA_FACTORS = {
@@ -48,6 +49,18 @@ def _save_csv(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
+@cached_step(
+    outputs=[
+        "results/metrics/phase2_lu_grid.csv",
+        "results/figures/phase2_curves_vs_l.png",
+        "results/figures/phase2_curves_vs_l.pdf",
+        "results/figures/phase2_curves_vs_u.png",
+        "results/figures/phase2_curves_vs_u.pdf",
+        "results/figures/phase2_heatmaps_lu.png",
+        "results/figures/phase2_heatmaps_lu.pdf",
+    ],
+    name="Phase 2 ((l, u) Sensitivity)",
+)
 def run_phase2_sensitivity() -> list[dict]:
     print("=" * 85)
     print("PHASE 2: Joint (l, u) Sensitivity & 1-NN Baseline Comparison (Zhu et al. 2003)")

@@ -31,6 +31,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.datasets import compute_median_distance, generate_nested_splits, load_geolife
+from src.experiment_utils import cached_step
 from src.harmonic_solver import HarmonicSolver
 
 
@@ -44,6 +45,16 @@ def _save_csv(path: Path, rows: list[dict[str, Any]]) -> None:
         writer.writerows(rows)
 
 
+@cached_step(
+    outputs=[
+        "results/metrics/appendix2_geolife_lu_grid.csv",
+        "results/figures/appendix2_geolife_curves_lu.png",
+        "results/figures/appendix2_geolife_curves_lu.pdf",
+        "results/figures/appendix2_geolife_heatmaps_lu.png",
+        "results/figures/appendix2_geolife_heatmaps_lu.pdf",
+    ],
+    name="Appendix 2 (Geolife (l, u) Sensitivity)",
+)
 def run_appendix2_geolife_lu() -> list[dict[str, Any]]:
     t_start = time.perf_counter()
     print("=" * 92)

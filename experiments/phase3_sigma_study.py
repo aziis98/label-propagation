@@ -47,6 +47,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.datasets import compute_median_distance, load_mnist_binary, sample_stratified_split
+from src.experiment_utils import cached_step
 from src.harmonic_solver import HarmonicSolver
 
 
@@ -85,6 +86,24 @@ def _make_labeled_array(n: int, L_idx: np.ndarray, y: np.ndarray) -> np.ndarray:
     return y_labeled
 
 
+@cached_step(
+    outputs=[
+        "results/metrics/phase3_anisotropic_sigmas.npz",
+        "results/metrics/phase3_entropy_scan_1d.csv",
+        "results/metrics/phase3_gradient_benchmark.csv",
+        "results/metrics/phase3_methods_comparison.csv",
+        "results/metrics/phase3_optimization_trajectories.csv",
+        "results/figures/phase3_entropy_smoothing_1d.png",
+        "results/figures/phase3_entropy_smoothing_1d.pdf",
+        "results/figures/phase3_gd_trajectories.png",
+        "results/figures/phase3_gd_trajectories.pdf",
+        "results/figures/phase3_gradient_direct_vs_adjoint.png",
+        "results/figures/phase3_gradient_direct_vs_adjoint.pdf",
+        "results/figures/phase3_mnist_sigma_map.png",
+        "results/figures/phase3_mnist_sigma_map.pdf",
+    ],
+    name="Phase 3 (Sigma Study)",
+)
 def run_phase3_sigma_study() -> None:
     print("=" * 92)
     print("PHASE 3: Scale Selection & Learning (Manual vs PageRank Entropy vs Direct vs Adjoint)")

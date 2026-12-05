@@ -33,6 +33,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.datasets import compute_median_distance, load_geolife, sample_stratified_split
+from src.experiment_utils import cached_step
 from src.harmonic_solver import HarmonicSolver
 
 
@@ -55,6 +56,19 @@ def _graph_edge_stats(W: np.ndarray) -> tuple[float, float]:
     return avg_deg, edge_density
 
 
+@cached_step(
+    outputs=[
+        "results/metrics/appendix4_geolife_knn_scan.csv",
+        "results/metrics/appendix4_geolife_knn_vs_dense_l_curve.csv",
+        "results/figures/appendix4_geolife_graph_map.png",
+        "results/figures/appendix4_geolife_graph_map.pdf",
+        "results/figures/appendix4_geolife_knn_scan.png",
+        "results/figures/appendix4_geolife_knn_scan.pdf",
+        "results/figures/appendix4_geolife_knn_vs_dense_l.png",
+        "results/figures/appendix4_geolife_knn_vs_dense_l.pdf",
+    ],
+    name="Appendix 4 (Geolife Sparse k-NN)",
+)
 def run_appendix4_geolife_knn() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     t_start = time.perf_counter()
     print("=" * 92)

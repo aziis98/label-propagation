@@ -33,6 +33,7 @@ from src.datasets import (
     load_mnist_binary,
     sample_stratified_split,
 )
+from src.experiment_utils import cached_step
 from src.harmonic_solver import HarmonicSolver
 
 # Shared fixed sigma scale factors: sigma = factor * d_med
@@ -54,6 +55,16 @@ def _save_csv(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
+@cached_step(
+    outputs=[
+        "results/metrics/phase1_summary.csv",
+        "results/figures/phase1_toy2d_grid.png",
+        "results/figures/phase1_toy2d_grid.pdf",
+        "results/figures/phase1_mnist_potential_hist.png",
+        "results/figures/phase1_mnist_potential_hist.pdf",
+    ],
+    name="Phase 1 (Binary Benchmark)",
+)
 def run_phase1_benchmark() -> list[dict]:
     print("=" * 85)
     print("PHASE 1: Harmonic Energy Minimization Binary Benchmark (Thresh vs CMN)")
