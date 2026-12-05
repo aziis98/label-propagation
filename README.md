@@ -10,7 +10,7 @@ Modular, reproducible implementation and experimental benchmark of **Semi-Superv
 
 ```text
 .
-├── main.py                      # Unified CLI entry point (--phase {1,2,3,4,5,appendix,all} [--force])
+├── main.py                      # Unified CLI entry point (--phase {1..5,appendix,cv,overfit,all} [--force] [--publish])
 ├── pyproject.toml / uv.lock     # Python (>= 3.14) dependencies managed via uv
 ├── .python-version              # Pinned Python version
 ├── .gitignore                   # Excludes raw data (~1.6 GB), generated results/, .venv, and local caches
@@ -19,6 +19,8 @@ Modular, reproducible implementation and experimental benchmark of **Semi-Superv
 ├── src/                         # Core reusable library
 │   ├── harmonic_solver.py       # HarmonicSolver: RBF/k-NN graphs, Cholesky/LU, CMN, PageRank reg., Adjoint & Direct GD
 │   ├── datasets.py              # Generators/loaders: Toy 2D, MNIST_bin, MNIST_10, Geolife_bin, Geolife_4 + splits
+│   ├── cross_validation.py      # Leakage-free nested CV (trajectory/user-disjoint folds, oracle gap, 1-NN)
+│   ├── overfitting.py           # Effective capacity, Dirichlet energy, calibration/ECE, stability, 1-SE/PageRank
 │   ├── experiment_utils.py      # Decorator-based caching (@cached_step) and cross-platform CSV writer
 │   └── label_propagation/       # Package entry point for `uv run label-propagation`
 │
@@ -34,7 +36,9 @@ Modular, reproducible implementation and experimental benchmark of **Semi-Superv
 │   ├── appendix2_geolife_lu.py
 │   ├── appendix3_geolife_sigma.py
 │   ├── appendix4_geolife_knn.py
-│   └── appendix5_geolife_multiclass.py
+│   ├── appendix5_geolife_multiclass.py
+│   ├── appendix6_geolife_cv.py
+│   └── appendix7_geolife_overfitting.py
 │
 ├── data/
 │   ├── geolife_processed.npz    # Preprocessed Geolife master pool (5,455 points, 6 kinematic features, ~745 KB)
@@ -45,7 +49,8 @@ Modular, reproducible implementation and experimental benchmark of **Semi-Superv
 ├── presentation/                # Overleaf Beamer slides (git submodule)
 └── docs/                        # Reference paper and technical documentation
     ├── zgl.pdf                  # Zhu, Ghahramani, Lafferty (ICML 2003)
-    └── REPOSITORY_STRUCTURE.md  # Detailed layout and Git workflow guide
+    ├── REPOSITORY_STRUCTURE.md  # Detailed layout and Git workflow guide
+    └── louis/                   # French LaTeX/PDF reports for Appendix 6 (CV) & Appendix 7 (Overfitting)
 ```
 
 ---
@@ -79,6 +84,10 @@ uv run python main.py --phase 5
 # Run the Geolife Appendix (App. 0-bis .. App. 5 using data/geolife_processed.npz;
 # if raw data is present in data/raw/, App. 0 regenerates the master pool first)
 uv run python main.py --phase appendix
+
+# Run Appendix 6 (nested CV) or Appendix 7 (overfitting diagnostics & prevention)
+uv run python main.py --phase cv
+uv run python main.py --phase overfit
 ```
 
 To regenerate the preprocessed dataset manually from raw GeoLife v1.3 `.plt` files:
@@ -97,5 +106,7 @@ uv run python experiments/appendix0_geolife_prep.py --raw-dir "data/raw/Geolife 
 - **Phase 4 (`phase4_knn_toy2d.py`):** Sparse symmetrized $k$-NN graphs (`average` vs `union`) vs dense RBF on 2D manifolds.
 - **Phase 5 (`phase5_multiclass_mnist.py`):** 10-class MNIST classification (`Balanced` vs `Imbalanced`), row-wise harmonic probability conservation, and per-class recall analysis.
 - **Geolife Appendix (`appendix0` – `appendix5`):** End-to-end replication on real Beijing GPS trajectories (`walk`, `bike`, `bus`, `car/taxi`) with physical kinematic features $[x_m, y_m, v, a, \Delta\theta, z]$, anti-leakage EDA, *trajectory-disjoint* splits, and ARD interpretation of learned scales.
+- **Appendix 6 — Nested Cross-Validation (`appendix6_geolife_cv.py`, `--phase cv`):** Leakage-free nested CV with trajectory/user-disjoint folds, inner grid search over $(\sigma, k, \text{decision rule})$, oracle selection-bias gap, and `1-NN` baseline.
+- **Appendix 7 — Overfitting Study (`appendix7_geolife_overfitting.py`, `--phase overfit`):** Effective capacity via the influence matrix, normalized Dirichlet energy, calibration/ECE, seed-draw stability, label-noise sensitivity, and prevention strategies (1-SE rule, held-out seed-trajectory $\sigma$, PageRank regularization).
 
 See [`docs/REPOSITORY_STRUCTURE.md`](docs/REPOSITORY_STRUCTURE.md) for full details on directory organization and Git workflow.

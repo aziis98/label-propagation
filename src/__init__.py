@@ -13,6 +13,30 @@ from src.datasets import (
     generate_nested_splits,
     load_dataset,
 )
+from src.cross_validation import (
+    GraphConfig,
+    build_graph_grid,
+    make_cv_folds,
+    describe_folds,
+    select_labeled_indices,
+    fold_metrics,
+    evaluate_harmonic_fold,
+    one_nn_fold,
+    nested_cross_validate,
+    cross_validate_fixed,
+)
+from src.overfitting import (
+    interpolation_residual,
+    dirichlet_energy,
+    influence_statistics,
+    confidence_metrics,
+    prediction_disagreement,
+    corrupt_seed_labels,
+    selection_optimism_curve,
+    simplicity_key,
+    one_standard_error_rule,
+    split_seeds_by_group,
+)
 
 __all__ = [
     "HarmonicSolver",
@@ -28,4 +52,26 @@ __all__ = [
     "sample_trajectory_split",
     "generate_nested_splits",
     "load_dataset",
+    # Cross-validation (Appendix 6)
+    "GraphConfig",
+    "build_graph_grid",
+    "make_cv_folds",
+    "describe_folds",
+    "select_labeled_indices",
+    "fold_metrics",
+    "evaluate_harmonic_fold",
+    "one_nn_fold",
+    "nested_cross_validate",
+    "cross_validate_fixed",
+    # Overfitting diagnostics & prevention (Appendix 7)
+    "interpolation_residual",
+    "dirichlet_energy",
+    "influence_statistics",
+    "confidence_metrics",
+    "prediction_disagreement",
+    "corrupt_seed_labels",
+    "selection_optimism_curve",
+    "simplicity_key",
+    "one_standard_error_rule",
+    "split_seeds_by_group",
 ]

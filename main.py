@@ -9,6 +9,8 @@ Available phases:
 - Phase 4: Sparse symmetrized k-NN graph on the 3 Toy 2D datasets (excluding MNIST)
 - Phase 5: Multiclass 10-digit MNIST (Balanced vs Imbalanced, Thresh vs CMN)
 - Appendix: Real-world Geolife GPS Trajectories case study (App. 0, 0-bis, 1..5)
+- CV (App. 6): Leakage-free nested cross-validation of the harmonic model on Geolife
+- Overfit (App. 7): Overfitting diagnostics (effective capacity, calibration, stability) and preventions
 """
 
 from __future__ import annotations
@@ -40,6 +42,8 @@ from experiments.appendix2_geolife_lu import run_appendix2_geolife_lu
 from experiments.appendix3_geolife_sigma import run_appendix3_geolife_sigma
 from experiments.appendix4_geolife_knn import run_appendix4_geolife_knn
 from experiments.appendix5_geolife_multiclass import run_appendix5_geolife_multiclass
+from experiments.appendix6_geolife_cv import run_appendix6_geolife_cv
+from experiments.appendix7_geolife_overfitting import run_appendix7_geolife_overfitting
 
 
 def main() -> None:
@@ -50,8 +54,12 @@ def main() -> None:
         "--phase",
         type=str,
         default="all",
-        choices=["1", "2", "3", "4", "5", "appendix", "all"],
-        help="Specify which phase to run ('1', '2', '3', '4', '5', 'appendix', or 'all'). Default: 'all'.",
+        choices=["1", "2", "3", "4", "5", "appendix", "cv", "overfit", "all"],
+        help=(
+            "Specify which phase to run ('1'..'5', 'appendix', 'cv' for the Appendix 6 "
+            "nested cross-validation, 'overfit' for the Appendix 7 overfitting study, "
+            "or 'all'). Default: 'all'."
+        ),
     )
     parser.add_argument(
         "--force",
@@ -115,6 +123,14 @@ def main() -> None:
         run_appendix4_geolife_knn()
         print("\n>>> STARTING APPENDIX 5: Geolife Multiclass 4-Mode Benchmark...")
         run_appendix5_geolife_multiclass()
+
+    if args.phase in ("cv", "all"):
+        print("\n>>> STARTING APPENDIX 6: Leakage-Free Nested Cross-Validation (Geolife)...")
+        run_appendix6_geolife_cv()
+
+    if args.phase in ("overfit", "all"):
+        print("\n>>> STARTING APPENDIX 7: Overfitting Quantification & Prevention (Geolife)...")
+        run_appendix7_geolife_overfitting()
 
     if args.publish:
         from scripts.publish_results import publish_results

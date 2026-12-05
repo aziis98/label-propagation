@@ -38,3 +38,13 @@ Thumbs.db
 ._*
 *.tmp
 *.log
+
+# Intermediate LaTeX build artifacts (docs/*.tex -> docs/RAPPORT_*.pdf)
+*.aux
+*.fdb_latexmk
+*.fls
+*.synctex.gz
+*.toc
+*.out
+docs/louis/rapport_cv.pdf
+docs/louis/rapport_overfitting.pdf

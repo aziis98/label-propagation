@@ -18,12 +18,15 @@ label-propagation/
 │
 ├── docs/                             # Reference paper and technical documentation
 │   ├── zgl.pdf                       # Zhu, Ghahramani, Lafferty (ICML 2003)
-│   └── REPOSITORY_STRUCTURE.md       # This document
+│   ├── REPOSITORY_STRUCTURE.md       # This document
+│   └── louis/                        # French LaTeX/PDF reports for Appendix 6 & 7
 │
 ├── src/                              # Core library (imported by experiments)
-│   ├── __init__.py                   # Public exports (HarmonicSolver + loaders/splitters)
+│   ├── __init__.py                   # Public exports (HarmonicSolver, loaders, CV, overfitting)
 │   ├── harmonic_solver.py            # Numerical engine: RBF/k-NN graphs, Cholesky/LU, CMN, PageRank, Adjoint GD
 │   ├── datasets.py                   # Synthetic, MNIST, and Geolife loaders + stratified/trajectory-disjoint splits
+│   ├── cross_validation.py           # Leakage-free nested CV on trajectory/user-disjoint folds
+│   ├── overfitting.py                # Effective capacity, Dirichlet energy, ECE, stability, and preventions
 │   ├── experiment_utils.py           # @cached_step decorator and cross-platform CSV writer
 │   └── label_propagation/
 │       └── __init__.py               # Package CLI entry point
@@ -41,7 +44,9 @@ label-propagation/
 │   ├── appendix2_geolife_lu.py       # App. 2: Joint (l, u) sensitivity on Geolife_bin vs 1-NN
 │   ├── appendix3_geolife_sigma.py    # App. 3: 1D scale selection & 6D anisotropic learning (Adjoint ARD)
 │   ├── appendix4_geolife_knn.py      # App. 4: Sparse k-NN graph on Geolife_bin
-│   └── appendix5_geolife_multiclass.py # App. 5: 4-mode Geolife_4 classification (Natural Imbalanced vs Balanced)
+│   ├── appendix5_geolife_multiclass.py # App. 5: 4-mode Geolife_4 classification (Natural Imbalanced vs Balanced)
+│   ├── appendix6_geolife_cv.py       # App. 6: Leakage-free nested cross-validation on Geolife
+│   └── appendix7_geolife_overfitting.py # App. 7: Overfitting quantification & prevention on Geolife
 │
 ├── data/                             # Local data for the Geolife case study
 │   ├── geolife_processed.npz         # [TRACKED, ~745 KB] Preprocessed master pool (5,455 points, 6 features)

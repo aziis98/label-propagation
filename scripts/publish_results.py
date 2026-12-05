@@ -29,6 +29,8 @@ SECTIONS: list[tuple[str, str, tuple[str, ...]]] = [
     ("appendix3", "Appendix 3 — Geolife Scale Selection & ARD", ("appendix3_",)),
     ("appendix4", "Appendix 4 — Geolife Sparse k-NN vs Dense RBF", ("appendix4_",)),
     ("appendix5", "Appendix 5 — Geolife Multiclass (4 Transport Modes)", ("appendix5_",)),
+    ("appendix6", "Appendix 6 — Geolife Leakage-Free Nested Cross-Validation", ("appendix6_",)),
+    ("appendix7", "Appendix 7 — Geolife Overfitting Quantification & Prevention", ("appendix7_",)),
 ]
 
 
