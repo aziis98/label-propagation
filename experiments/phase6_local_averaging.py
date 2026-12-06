@@ -353,6 +353,157 @@ def _plot_phase6_boundaries(figures_dir: Path) -> None:
     print(f"  Saved {figures_dir / 'phase6_toy2d_boundaries.png'} and .pdf")
 
 
+@cached_step("Phase 6d (Plot Per-Method 1x3 Comparison Fields)")
+def _plot_phase6_knn_distance_fields(figures_dir: Path, l_seeds: int = 12) -> None:
+    print("[Figure 3/3] Generating 5 per-method 1x3 figures phase6_field_*.{png,pdf}...")
+    from scipy.spatial.distance import cdist
+    from sklearn.neighbors import KNeighborsClassifier
+
+    toy_specs = [s for s in DATASET_SPECS if s.get("key") in ("spirals", "moons", "circles")]
+    method_specs = [
+        ("harmonic", "Harmonic — " r"$\Delta_{UU} F_U = W_{UL} F_L$ (CMN)", "harmonic", None, "cmn"),
+        ("1nn", "1-NN — " r"$w_i = \mathbf{1}(i = \arg\min_j d(x,x_j))$", "knn", 1, "uniform"),
+        ("5nn_uniform", "5-NN (uniform) — " r"$w_i = \mathbf{1}(i \in \mathcal{N}_5(x))$", "knn", 5, "uniform"),
+        ("5nn_distance", "5-NN (distance) — " r"$w_i = \mathbf{1}(i \in \mathcal{N}_5(x)) / d(x,x_i)$", "knn", 5, "distance"),
+        ("nw_rbf", "Nadaraya-Watson (RBF) — " r"$w_i = \exp(-d(x,x_i)^2 / \sigma^2)$", "nw", 1, "rbf"),
+    ]
+    cmap = plt.get_cmap("coolwarm")
+
+    # Precompute datasets, splits, and grids once across all 5 figures
+    precomp: list[dict[str, Any]] = []
+    for spec in toy_specs:
+        X, y, d_med, classes = _load_spec(spec)
+        sigma = spec["factor"] * d_med
+        L_idx, U_idx = sample_stratified_split(y, l=l_seeds, u=None, seed=42)
+        X_L, y_L = X[L_idx], y[L_idx]
+        X_U, y_U = X[U_idx], y[U_idx]
+
+        pad_x = 0.12 * (X[:, 0].max() - X[:, 0].min())
+        pad_y = 0.12 * (X[:, 1].max() - X[:, 1].min())
+        x_min, x_max = X[:, 0].min() - pad_x, X[:, 0].max() + pad_x
+        y_min, y_max = X[:, 1].min() - pad_y, X[:, 1].max() + pad_y
+        xx, yy = np.meshgrid(np.linspace(x_min, x_max, 280), np.linspace(y_min, y_max, 280))
+        grid_pts = np.column_stack([xx.ravel(), yy.ravel()])
+
+        all_dists = cdist(grid_pts, X_L, metric="euclidean")
+        sorted_dists = np.sort(all_dists, axis=1)
+        d0_min = np.min(all_dists[:, y_L == 0], axis=1).reshape(xx.shape)
+        d1_min = np.min(all_dists[:, y_L == 1], axis=1).reshape(xx.shape)
+        nn1_field = d0_min / (d0_min + d1_min + 1e-12)
+
+        precomp.append({
+            "name": spec["name"], "X": X, "y": y, "sigma": sigma, "classes": classes,
+            "L_idx": L_idx, "U_idx": U_idx, "X_L": X_L, "y_L": y_L, "X_U": X_U, "y_U": y_U,
+            "x_min": x_min, "x_max": x_max, "y_min": y_min, "y_max": y_max,
+            "xx": xx, "yy": yy, "grid_pts": grid_pts,
+            "sorted_dists": sorted_dists, "nn1_field": nn1_field,
+        })
+
+    for slug, suptitle, m_kind, k_val, weights in method_specs:
+        fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.5))
+        fig.subplots_adjust(left=0.055, right=0.99, bottom=0.12, top=0.81, wspace=0.16)
+
+        for col_idx, d in enumerate(precomp):
+            ax = axes[col_idx]
+            X, y, sigma, classes = d["X"], d["y"], d["sigma"], d["classes"]
+            L_idx, U_idx = d["L_idx"], d["U_idx"]
+            X_L, y_L, X_U, y_U = d["X_L"], d["y_L"], d["X_U"], d["y_U"]
+            x_min, x_max, y_min, y_max = d["x_min"], d["x_max"], d["y_min"], d["y_max"]
+            xx, yy, grid_pts = d["xx"], d["yy"], d["grid_pts"]
+
+            if m_kind == "harmonic":
+                y_labeled = np.full(len(y), -1, dtype=int)
+                y_labeled[L_idx] = y_L
+                solver = HarmonicSolver(sigma=sigma, k_neighbors=None)
+                y_pred_full = solver.fit_predict(X, y_labeled, decision_rule="cmn")
+                acc = accuracy_score(y_U, y_pred_full[U_idx]) * 100.0
+
+                q1 = float(HarmonicSolver.estimate_priors(y_L, 2, classes=classes)[1])
+                f_u_cmn = HarmonicSolver.cmn_probabilities_binary(solver.F_U_[:, 1], q1)
+
+                ax.set_facecolor("#fafafa")
+                ax.scatter(
+                    X_U[:, 0], X_U[:, 1], c=f_u_cmn, cmap="coolwarm", vmin=0.0, vmax=1.0,
+                    s=20, alpha=0.9, edgecolors="#333333", linewidths=0.2, zorder=3,
+                )
+                ax.scatter(
+                    X_L[:, 0], X_L[:, 1], c=y_L, cmap="coolwarm", vmin=0.0, vmax=1.0,
+                    s=115, marker="*", edgecolors="#111111", linewidths=0.9, zorder=5,
+                )
+                ax.set_aspect("equal")
+            else:
+                if m_kind == "knn":
+                    k_eff = min(k_val, len(X_L))
+                    clf = KNeighborsClassifier(n_neighbors=k_eff, weights=weights, metric="euclidean")
+                    clf.fit(X_L, y_L)
+                    probs = d["nn1_field"] if k_val == 1 else clf.predict_proba(grid_pts)[:, 1].reshape(xx.shape)
+                    acc = accuracy_score(y_U, clf.predict(X_U)) * 100.0
+                    dist_k = np.mean(d["sorted_dists"][:, :k_eff], axis=1).reshape(xx.shape)
+                else:
+                    nw = NadarayaWatsonClassifier(sigma=sigma)
+                    probs = nw.predict_proba_from_split(X_L, y_L, grid_pts, classes=classes)[:, 1].reshape(xx.shape)
+                    acc = accuracy_score(y_U, nw.predict_from_split(X_L, y_L, X_U, decision_rule="thresh", classes=classes)) * 100.0
+                    dist_k = d["sorted_dists"][:, 0].reshape(xx.shape)
+
+                d_lo = float(np.min(dist_k))
+                d_hi = float(np.percentile(dist_k, 92))
+                dist_norm = np.clip((dist_k - d_lo) / (d_hi - d_lo + 1e-12), 0.0, 1.0)
+
+                probs_vis = 0.08 + 0.84 * probs
+                base_rgb = cmap(probs_vis)[..., :3]
+                fade = (0.18 + 0.50 * np.exp(-1.5 * dist_norm))[..., None]
+                rgb = fade * base_rgb + (1.0 - fade) * 0.99
+
+                ax.imshow(
+                    rgb,
+                    origin="lower",
+                    extent=[x_min, x_max, y_min, y_max],
+                    aspect="equal",
+                    interpolation="bilinear",
+                )
+                ax.contour(xx, yy, probs, levels=[0.5], colors="#222222", linewidths=0.85, alpha=0.55)
+
+                ax.scatter(
+                    X_U[:, 0], X_U[:, 1], c=y_U, cmap="coolwarm",
+                    s=11, alpha=0.75, edgecolors="none", zorder=3,
+                )
+                ax.scatter(
+                    X_L[:, 0], X_L[:, 1], c=y_L, cmap="coolwarm",
+                    s=65, marker="o", edgecolors="white", linewidths=1.3, zorder=4,
+                )
+                ax.scatter(
+                    X_L[:, 0], X_L[:, 1], facecolors="none",
+                    s=72, marker="o", edgecolors="#222222", linewidths=0.7, zorder=5,
+                )
+
+            ax.set_xlim(x_min, x_max)
+            ax.set_ylim(y_min, y_max)
+            ax.tick_params(labelsize=8.5, colors="#444444")
+            for spine in ax.spines.values():
+                spine.set_edgecolor("#444444")
+                spine.set_linewidth(0.9)
+
+            ax.set_title(d["name"], fontsize=11.0, fontweight="bold", pad=6)
+            ax.set_xlabel("$x_1$", fontsize=9.5)
+            if col_idx == 0:
+                ax.set_ylabel("$x_2$", fontsize=9.5)
+
+            ax.text(
+                0.96, 0.04, f"Acc = {acc:.1f}%",
+                transform=ax.transAxes,
+                ha="right", va="bottom",
+                fontsize=9.0, color="#222222",
+                bbox={"facecolor": "white", "edgecolor": "#cccccc", "linewidth": 0.6, "alpha": 0.85, "pad": 2.4},
+            )
+
+        fig.suptitle(suptitle, fontsize=12.0, fontweight="bold", y=0.955)
+        out_stem = figures_dir / f"phase6_field_{slug}"
+        fig.savefig(f"{out_stem}.png", dpi=300)
+        fig.savefig(f"{out_stem}.pdf")
+        plt.close(fig)
+        print(f"  Saved {out_stem}.png and .pdf")
+
+
 def run_phase6_local_averaging() -> None:
     metrics_dir = PROJECT_ROOT / "results" / "metrics"
     figures_dir = PROJECT_ROOT / "results" / "figures"
@@ -362,6 +513,7 @@ def run_phase6_local_averaging() -> None:
     _compute_phase6_curves(metrics_dir)
     _plot_phase6_curves(metrics_dir, figures_dir)
     _plot_phase6_boundaries(figures_dir)
+    _plot_phase6_knn_distance_fields(figures_dir)
 
 
 if __name__ == "__main__":
