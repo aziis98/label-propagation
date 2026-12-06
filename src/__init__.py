@@ -37,6 +37,10 @@ from src.overfitting import (
     one_standard_error_rule,
     split_seeds_by_group,
 )
+from src.local_averaging import (
+    KNNLocalAverageClassifier,
+    NadarayaWatsonClassifier,
+)
 
 __all__ = [
     "HarmonicSolver",
@@ -74,4 +78,7 @@ __all__ = [
     "simplicity_key",
     "one_standard_error_rule",
     "split_seeds_by_group",
+    # Local averaging baselines (Phase 6)
+    "NadarayaWatsonClassifier",
+    "KNNLocalAverageClassifier",
 ]
