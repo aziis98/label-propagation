@@ -13,7 +13,6 @@ import time
 from typing import Any, Literal
 import numpy as np
 import scipy.linalg
-import scipy.optimize
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial.distance import cdist
 from sklearn.metrics import accuracy_score, brier_score_loss, f1_score, log_loss, roc_auc_score
@@ -217,36 +216,6 @@ class HarmonicSolver:
             "is_connected": bool(n_comp == 1),
         }
 
-    def _solve_spd_block(
-        self,
-        Delta_block: np.ndarray,
-        RHS_block: np.ndarray,
-    ) -> tuple[np.ndarray, bool]:
-        """
-        Solve Delta_block @ X = RHS_block via a single Cholesky factorization.
-        Falls back to Tikhonov regularization / linear solve only if needed.
-        """
-        try:
-            c, lower = scipy.linalg.cho_factor(Delta_block, lower=True, check_finite=False)
-            X = scipy.linalg.cho_solve((c, lower), RHS_block, check_finite=False)
-            return X, False
-        except (scipy.linalg.LinAlgError, ValueError):
-            u_sub = Delta_block.shape[0]
-            reg = max(self.epsilon_reg, 1e-10)
-            Delta_reg = Delta_block.copy()
-            Delta_reg.flat[:: u_sub + 1] += reg
-            try:
-                c, lower = scipy.linalg.cho_factor(Delta_reg, lower=True, check_finite=False)
-                X = scipy.linalg.cho_solve((c, lower), RHS_block, check_finite=False)
-                return X, True
-            except (scipy.linalg.LinAlgError, ValueError):
-                try:
-                    X = scipy.linalg.solve(Delta_reg, RHS_block, assume_a="sym")
-                    return X, True
-                except Exception:
-                    X = np.linalg.pinv(Delta_reg) @ RHS_block
-                    return X, True
-
     def solve_harmonic(
         self,
         W: np.ndarray,
@@ -258,77 +227,47 @@ class HarmonicSolver:
         """
         Solve the harmonic system Delta_UU @ F_U = W_UL @ F_L on unlabeled points U.
 
-        If all components containing U nodes also contain at least one seed in L,
-        solves globally via a single Cholesky factorization for all C classes.
-        If seedless components exist (e.g. fragmented sparse k-NN graphs), solves
-        component-by-component via Cholesky on seeded components and assigns the
-        uniform distribution 1/C to isolated unlabeled nodes.
+        Follows the standard Zhu, Ghahramani, Lafferty (2003) assumption that
+        every connected component contains at least one labeled node in L so
+        Delta_UU is strictly positive definite, solving directly via a single
+        Cholesky factorization. Raises scipy.linalg.LinAlgError if Delta_UU is
+        not positive definite (e.g. disconnected/seedless components).
         """
         u = len(U_idx)
         n_classes = F_L.shape[1]
         if u == 0:
-            self.connectivity_info_ = self.analyze_connectivity(W, L_idx, U_idx)
-            self.n_components_ = self.connectivity_info_["n_components"]
-            self.n_seedless_components_ = 0
-            self.n_isolated_unlabeled_ = 0
             self.is_singular_ = False
+            self.cond_number_ = None
             return np.empty((0, n_classes), dtype=np.float64)
 
-        conn = self.analyze_connectivity(W, L_idx, U_idx)
-        self.connectivity_info_ = conn
-        self.n_components_ = conn["n_components"]
-        self.n_seedless_components_ = conn["n_seedless_components"]
-        self.n_isolated_unlabeled_ = conn["n_isolated_unlabeled"]
+        if len(L_idx) == 0:
+            raise ValueError("L_idx must contain at least one labeled seed node.")
 
         d = np.sum(W, axis=1)
+        Delta_UU = -W[np.ix_(U_idx, U_idx)]
+        Delta_UU.flat[:: u + 1] += d[U_idx]
+        W_UL = W[np.ix_(U_idx, L_idx)]
+        RHS = W_UL @ F_L
 
-        if conn["n_seedless_components"] == 0:
-            Delta_UU = -W[np.ix_(U_idx, U_idx)]
-            Delta_UU.flat[:: u + 1] += d[U_idx]
-            W_UL = W[np.ix_(U_idx, L_idx)]
-            RHS = W_UL @ F_L
-
-            if compute_cond:
-                try:
-                    self.cond_number_ = float(np.linalg.cond(Delta_UU))
-                except Exception:
-                    self.cond_number_ = np.nan
-            else:
-                self.cond_number_ = None
-
-            F_U, used_fallback = self._solve_spd_block(Delta_UU, RHS)
-            self.is_singular_ = used_fallback
+        if compute_cond:
+            try:
+                self.cond_number_ = float(np.linalg.cond(Delta_UU))
+            except Exception:
+                self.cond_number_ = np.nan
         else:
-            # Fragmented graph: Delta_UU is block-diagonal per connected component.
-            # Solve via Cholesky on each seeded component; assign uniform 1/C on seedless ones.
-            _, comp_labels = connected_components(W > 0, directed=False)
-            seed_comps = np.unique(comp_labels[L_idx]) if len(L_idx) > 0 else np.empty(0, dtype=int)
+            self.cond_number_ = None
 
-            F_U = np.full((u, n_classes), 1.0 / n_classes, dtype=np.float64)
-            u_comps = comp_labels[U_idx]
-            l_comps = comp_labels[L_idx]
-
-            for c_id in seed_comps:
-                u_local_mask = (u_comps == c_id)
-                if not np.any(u_local_mask):
-                    continue
-                l_local_mask = (l_comps == c_id)
-                U_sub = U_idx[u_local_mask]
-                L_sub = L_idx[l_local_mask]
-                u_sub_len = len(U_sub)
-
-                Delta_sub = -W[np.ix_(U_sub, U_sub)]
-                Delta_sub.flat[:: u_sub_len + 1] += d[U_sub]
-                W_UL_sub = W[np.ix_(U_sub, L_sub)]
-                RHS_sub = W_UL_sub @ F_L[l_local_mask]
-
-                F_U_sub, _ = self._solve_spd_block(Delta_sub, RHS_sub)
-                F_U[u_local_mask] = F_U_sub
-
+        try:
+            c, lower = scipy.linalg.cho_factor(Delta_UU, lower=True, check_finite=False)
+            F_U = scipy.linalg.cho_solve((c, lower), RHS, check_finite=False)
+            self.is_singular_ = False
+        except (scipy.linalg.LinAlgError, ValueError) as exc:
             self.is_singular_ = True
-            self.cond_number_ = np.inf if compute_cond else None
+            raise scipy.linalg.LinAlgError(
+                "Delta_UU is not positive definite (disconnected/seedless components "
+                "or isolated zero-degree nodes violate the ZGL connectivity assumption)."
+            ) from exc
 
-        # Clean up only tiny floating-point overshoot outside [0, 1] without masking real errors
         F_U = np.clip(F_U, 0.0, 1.0)
         return F_U
 
@@ -507,6 +446,7 @@ class HarmonicSolver:
         lu_piv: Any = None
 
         if eps == 0.0:
+            solved = False
             if deg_min > 0.0:
                 Delta_UU = -W[np.ix_(U_idx, U_idx)]
                 Delta_UU.flat[:: u + 1] += d[U_idx]
@@ -514,10 +454,10 @@ class HarmonicSolver:
                 try:
                     c, lower = scipy.linalg.cho_factor(Delta_UU, lower=True, check_finite=False)
                     f_u = scipy.linalg.cho_solve((c, lower), RHS, check_finite=False)
+                    solved = True
                 except (scipy.linalg.LinAlgError, ValueError):
-                    F_L = np.column_stack([1.0 - f_l_vec, f_l_vec])
-                    f_u = self.solve_harmonic(W, L_idx, U_idx, F_L)[:, 1]
-            else:
+                    solved = False
+            if not solved:
                 A = -P[np.ix_(U_idx, U_idx)]
                 A.flat[:: u + 1] += 1.0
                 b = P[np.ix_(U_idx, L_idx)] @ f_l_vec
@@ -548,24 +488,24 @@ class HarmonicSolver:
     @staticmethod
     def compute_binary_entropy(p: np.ndarray) -> float:
         """
-        Compute average binary entropy in bits (log base 2):
-            H(p) = -(1 / u) * sum_{i=1}^u [ p_i log2(p_i) + (1 - p_i) log2(1 - p_i) ]
+        Compute average binary entropy with natural logarithm ln (ZGL 2003):
+            H(p) = -(1 / u) * sum_{i=1}^u [ p_i ln(p_i) + (1 - p_i) ln(1 - p_i) ]
         using safe probability clipping [1e-15, 1 - 1e-15].
         """
         p_arr = np.asarray(p, dtype=np.float64)
         if p_arr.size == 0:
             return 0.0
         p_clip = np.clip(p_arr, 1e-15, 1.0 - 1e-15)
-        ent = -(p_clip * np.log2(p_clip) + (1.0 - p_clip) * np.log2(1.0 - p_clip))
+        ent = -(p_clip * np.log(p_clip) + (1.0 - p_clip) * np.log(1.0 - p_clip))
         return float(np.mean(ent))
 
     @staticmethod
     def grad_entropy_wrt_fu_cmn(f_u: np.ndarray, q: float) -> np.ndarray:
         """
-        Compute exact gradient g = nabla_{f_u} H(f_tilde) in R^u via full chain rule,
-        accounting for both the direct dependence on f_u(k) and the global class
-        mass S = sum_{j in U} f_u(j):
-            c_i = (1 / (u * ln 2)) * ln((1 - f_tilde_i) / f_tilde_i) * f_tilde_i * (1 - f_tilde_i)
+        Compute exact gradient g = nabla_{f_u} H(f_tilde) in R^u via full chain rule
+        with natural logarithm ln (ZGL 2003), accounting for both the direct
+        dependence on f_u(k) and the global class mass S = sum_{j in U} f_u(j):
+            c_i = (1 / u) * ln((1 - f_tilde_i) / f_tilde_i) * f_tilde_i * (1 - f_tilde_i)
             g_k = c_k / (f_u(k) * (1 - f_u(k))) - (u / (S * (u - S))) * sum_i c_i.
         """
         f_u_arr = np.asarray(f_u, dtype=np.float64)
@@ -584,12 +524,12 @@ class HarmonicSolver:
         f_tilde_clip = np.clip(f_tilde, 1e-15, 1.0 - 1e-15)
 
         log_ratio = np.log((1.0 - f_tilde_clip) / f_tilde_clip)
-        inv_u_ln2 = 1.0 / (float(u) * np.log(2.0))
+        inv_u = 1.0 / float(u)
 
         # Exact algebraic cancellation of f_u*(1 - f_u):
         # f_tilde * (1 - f_tilde) / (f_u * (1 - f_u)) = A * B / denom^2
-        c = inv_u_ln2 * log_ratio * f_tilde * (1.0 - f_tilde)
-        term1 = inv_u_ln2 * log_ratio * (A * B) / (denom_safe ** 2)
+        c = inv_u * log_ratio * f_tilde * (1.0 - f_tilde)
+        term1 = inv_u * log_ratio * (A * B) / (denom_safe ** 2)
         term2 = (float(u) / (S_clamped * (float(u) - S_clamped))) * float(np.sum(c))
         return term1 - term2
 
@@ -617,20 +557,25 @@ class HarmonicSolver:
         return L_idx, U_idx, f_l, q, classes
 
     @staticmethod
-    def _theta_to_sigma_vec(theta: float | np.ndarray, m: int, anisotropic: bool) -> np.ndarray:
+    def _parse_sigma_vec(sigma: float | np.ndarray, m: int, anisotropic: bool) -> np.ndarray:
         if anisotropic:
-            theta_arr = np.asarray(theta, dtype=np.float64).ravel()
-            if len(theta_arr) != m:
-                raise ValueError(f"Expected theta of length {m}, got {len(theta_arr)}.")
-            return np.exp(theta_arr)
-        theta_scalar = float(np.asarray(theta, dtype=np.float64).ravel()[0])
-        return np.full(m, float(np.exp(theta_scalar)), dtype=np.float64)
+            sigma_arr = np.asarray(sigma, dtype=np.float64).ravel()
+            if len(sigma_arr) == 1:
+                sigma_arr = np.full(m, float(sigma_arr[0]), dtype=np.float64)
+            elif len(sigma_arr) != m:
+                raise ValueError(f"Expected sigma of length {m}, got {len(sigma_arr)}.")
+        else:
+            sigma_scalar = float(sigma) if np.isscalar(sigma) else float(np.mean(np.asarray(sigma, dtype=np.float64)))
+            sigma_arr = np.full(m, sigma_scalar, dtype=np.float64)
+        if np.any(~np.isfinite(sigma_arr)) or np.any(sigma_arr <= 0.0):
+            raise ValueError("All components of sigma must be finite and strictly positive.")
+        return sigma_arr
 
     def entropy_and_gradient_direct(
         self,
         X: np.ndarray,
         y_labeled: np.ndarray,
-        theta: float | np.ndarray,
+        sigma: float | np.ndarray,
         eps: float = 0.01,
         anisotropic: bool = False,
         dim_indices: np.ndarray | list[int] | None = None,
@@ -638,25 +583,25 @@ class HarmonicSolver:
         return_info: bool = False,
     ) -> tuple[float, float | np.ndarray] | tuple[float, float | np.ndarray, dict[str, Any]]:
         """
-        Method 3: Direct (Forward) gradient of H_eps(f_tilde) wrt log-scales theta_d = log(sigma_d)
-        (Eq. 12-14 of Zhu, Ghahramani, Lafferty 2003).
+        Method 3: Direct (Forward) gradient of H_eps(f_tilde) wrt length-scales sigma_d > 0
+        (Eq. 12-14 of Zhu, Ghahramani, Lafferty 2003, with dw_ij/dsigma_d = (2/sigma_d^3)*w_ij*(x_id-x_jd)^2).
 
-        Solves (I - P_tilde_UU) (df_u / dtheta_d) = r_d for each requested dimension
-        and evaluates dH / dtheta_d = g^T (df_u / dtheta_d).
+        Solves (I - P_tilde_UU) (df_u / dsigma_d) = r_d for each requested dimension
+        and evaluates dH / dsigma_d = g^T (df_u / dsigma_d).
         Never allocates 3D (u, n, m) tensors.
         """
         n, m = X.shape
         L_idx, U_idx, f_l, q, classes = self._parse_binary_labeled(y_labeled)
         u = len(U_idx)
 
-        sigma_vec = self._theta_to_sigma_vec(theta, m=m, anisotropic=anisotropic)
+        sigma_vec = self._parse_sigma_vec(sigma, m=m, anisotropic=anisotropic)
         W = self.build_weight_matrix(X, sigma=sigma_vec, k_neighbors=None)
         f_u, lu_piv, W, d, P, deg_min = self.solve_pagerank_harmonic(
             W, L_idx, U_idx, f_l, eps=eps
         )
 
         f_tilde = self.cmn_probabilities_binary(f_u, q)
-        entropy_bits = self.compute_binary_entropy(f_tilde)
+        entropy_val = self.compute_binary_entropy(f_tilde)
         g = self.grad_entropy_wrt_fu_cmn(f_u, q)
 
         # Full harmonic vector f in R^n and P_U,: @ f
@@ -687,14 +632,14 @@ class HarmonicSolver:
             row_sum = np.sum(A_diff, axis=1)
             x_all_sq = np.sum(X ** 2, axis=1)
             x_u_sq = x_all_sq[U_idx]
-            r_iso = (2.0 / (sigma_scalar ** 2)) * (
+            r_iso = (2.0 / (sigma_scalar ** 3)) * (
                 row_sum * x_u_sq - 2.0 * np.sum(X_U * (A_diff @ X), axis=1) + (A_diff @ x_all_sq)
             )
             if reuse_lu and lu_piv is not None:
-                df_dtheta = scipy.linalg.lu_solve(lu_piv, r_iso, check_finite=False)
+                df_dsigma = scipy.linalg.lu_solve(lu_piv, r_iso, check_finite=False)
             else:
-                df_dtheta = scipy.linalg.solve(A_sys, r_iso, check_finite=False)
-            grad_out: float | np.ndarray = float(np.dot(g, df_dtheta))
+                df_dsigma = scipy.linalg.solve(A_sys, r_iso, check_finite=False)
+            grad_out: float | np.ndarray = float(np.dot(g, df_dsigma))
         else:
             if dim_indices is None:
                 dims = np.arange(m, dtype=int)
@@ -706,16 +651,16 @@ class HarmonicSolver:
             for idx_out, d_col in enumerate(dims):
                 x_all_d = X[:, d_col]
                 x_u_d = X_U[:, d_col]
-                r_d = (2.0 / (sigma_vec[d_col] ** 2)) * (
+                r_d = (2.0 / (sigma_vec[d_col] ** 3)) * (
                     row_sum * (x_u_d ** 2)
                     - 2.0 * x_u_d * (A_diff @ x_all_d)
                     + (A_diff @ (x_all_d ** 2))
                 )
                 if reuse_lu and lu_piv is not None:
-                    df_dtheta_d = scipy.linalg.lu_solve(lu_piv, r_d, check_finite=False)
+                    df_dsigma_d = scipy.linalg.lu_solve(lu_piv, r_d, check_finite=False)
                 else:
-                    df_dtheta_d = scipy.linalg.solve(A_sys, r_d, check_finite=False)
-                grad_vec[idx_out] = float(np.dot(g, df_dtheta_d))
+                    df_dsigma_d = scipy.linalg.solve(A_sys, r_d, check_finite=False)
+                grad_vec[idx_out] = float(np.dot(g, df_dsigma_d))
             grad_out = grad_vec
 
         if return_info:
@@ -728,21 +673,21 @@ class HarmonicSolver:
                 "U_idx": U_idx,
                 "classes": classes,
             }
-            return entropy_bits, grad_out, info
-        return entropy_bits, grad_out
+            return entropy_val, grad_out, info
+        return entropy_val, grad_out
 
     def entropy_and_gradient_adjoint(
         self,
         X: np.ndarray,
         y_labeled: np.ndarray,
-        theta: float | np.ndarray,
+        sigma: float | np.ndarray,
         eps: float = 0.01,
         anisotropic: bool = True,
         return_info: bool = False,
     ) -> tuple[float, float | np.ndarray] | tuple[float, float | np.ndarray, dict[str, Any]]:
         """
-        Method 4: Adjoint gradient of H_eps(f_tilde) wrt log-scales theta_d = log(sigma_d)
-        (adjoint formulation of Eq. 12-14 of Zhu, Ghahramani, Lafferty 2003).
+        Method 4: Adjoint gradient of H_eps(f_tilde) wrt length-scales sigma_d > 0
+        (adjoint extension to Eq. 12-14 of Zhu, Ghahramani, Lafferty 2003).
 
         Solves a SINGLE transposed linear system (I - P_tilde_UU)^T lambda = g
         reusing the LU factorization of (I - P_tilde_UU), then computes all m
@@ -752,14 +697,14 @@ class HarmonicSolver:
         L_idx, U_idx, f_l, q, classes = self._parse_binary_labeled(y_labeled)
         u = len(U_idx)
 
-        sigma_vec = self._theta_to_sigma_vec(theta, m=m, anisotropic=anisotropic)
+        sigma_vec = self._parse_sigma_vec(sigma, m=m, anisotropic=anisotropic)
         W = self.build_weight_matrix(X, sigma=sigma_vec, k_neighbors=None)
         f_u, lu_piv, W, d, P, deg_min = self.solve_pagerank_harmonic(
             W, L_idx, U_idx, f_l, eps=eps
         )
 
         f_tilde = self.cmn_probabilities_binary(f_u, q)
-        entropy_bits = self.compute_binary_entropy(f_tilde)
+        entropy_val = self.compute_binary_entropy(f_tilde)
         g = self.grad_entropy_wrt_fu_cmn(f_u, q)
 
         if lu_piv is None:
@@ -786,13 +731,13 @@ class HarmonicSolver:
         X_U = X[U_idx]
         row_sum = M.sum(axis=1)
         col_sum = M.sum(axis=0)
-        grad_theta_vec = (2.0 / (sigma_vec ** 2)) * (
+        grad_sigma_vec = (2.0 / (sigma_vec ** 3)) * (
             row_sum @ (X_U ** 2)
             - 2.0 * np.sum(X_U * (M @ X), axis=0)
             + col_sum @ (X ** 2)
         )
 
-        grad_out: float | np.ndarray = grad_theta_vec if anisotropic else float(np.sum(grad_theta_vec))
+        grad_out: float | np.ndarray = grad_sigma_vec if anisotropic else float(np.sum(grad_sigma_vec))
 
         if return_info:
             info = {
@@ -804,42 +749,43 @@ class HarmonicSolver:
                 "U_idx": U_idx,
                 "classes": classes,
             }
-            return entropy_bits, grad_out, info
-        return entropy_bits, grad_out
+            return entropy_val, grad_out, info
+        return entropy_val, grad_out
 
     def verify_gradients(
         self,
         X: np.ndarray,
         y_labeled: np.ndarray,
-        theta: float | np.ndarray,
+        sigma: float | np.ndarray,
         eps: float = 0.01,
         delta: float = 1e-6,
         fd_dim_indices: np.ndarray | list[int] | None = None,
     ) -> dict[str, Any]:
         """
-        Verify analytical Direct (Eq. 12-14) and Adjoint gradients
+        Verify analytical Direct (Eq. 12-14) and Adjoint gradients wrt sigma_d > 0
         against central finite differences (delta=1e-6) and against each other.
         """
         _, m = X.shape
         L_idx, U_idx, f_l, q, _ = self._parse_binary_labeled(y_labeled)
 
-        def _eval_entropy(th_vec: np.ndarray) -> float:
-            sig = np.exp(th_vec)
-            W_tmp = self.build_weight_matrix(X, sigma=sig, k_neighbors=None)
+        def _eval_entropy(sig_vec_eval: np.ndarray) -> float:
+            W_tmp = self.build_weight_matrix(X, sigma=sig_vec_eval, k_neighbors=None)
             fu_tmp, _, _, _, _, _ = self.solve_pagerank_harmonic(W_tmp, L_idx, U_idx, f_l, eps=eps)
             ft_tmp = self.cmn_probabilities_binary(fu_tmp, q)
             return self.compute_binary_entropy(ft_tmp)
 
         # 1) Isotropic 1D check
-        th_iso = float(np.mean(theta))
+        sig_iso = float(sigma) if np.isscalar(sigma) else float(np.mean(np.asarray(sigma, dtype=np.float64)))
+        if sig_iso <= delta:
+            raise ValueError(f"sigma ({sig_iso}) must exceed finite-difference step delta ({delta}).")
         _, g_dir_iso = self.entropy_and_gradient_direct(
-            X, y_labeled, th_iso, eps=eps, anisotropic=False, reuse_lu=True
+            X, y_labeled, sig_iso, eps=eps, anisotropic=False, reuse_lu=True
         )
         _, g_adj_iso = self.entropy_and_gradient_adjoint(
-            X, y_labeled, th_iso, eps=eps, anisotropic=False
+            X, y_labeled, sig_iso, eps=eps, anisotropic=False
         )
-        h_plus_iso = _eval_entropy(np.full(m, th_iso + delta, dtype=np.float64))
-        h_minus_iso = _eval_entropy(np.full(m, th_iso - delta, dtype=np.float64))
+        h_plus_iso = _eval_entropy(np.full(m, sig_iso + delta, dtype=np.float64))
+        h_minus_iso = _eval_entropy(np.full(m, sig_iso - delta, dtype=np.float64))
         g_fd_iso = (h_plus_iso - h_minus_iso) / (2.0 * delta)
 
         iso_dir_fd_rel = abs(float(g_dir_iso) - g_fd_iso) / max(abs(g_fd_iso), 1e-12)
@@ -848,12 +794,9 @@ class HarmonicSolver:
         iso_dir_adj_rel = iso_dir_adj_abs / max(abs(float(g_adj_iso)), 1e-12)
 
         # 2) Anisotropic m-D check
-        if np.isscalar(theta):
-            th_vec = np.full(m, float(theta), dtype=np.float64)
-        else:
-            th_vec = np.asarray(theta, dtype=np.float64).ravel().copy()
-            if len(th_vec) == 1:
-                th_vec = np.full(m, float(th_vec[0]), dtype=np.float64)
+        sig_vec = self._parse_sigma_vec(sigma, m=m, anisotropic=True).copy()
+        if np.any(sig_vec <= delta):
+            raise ValueError(f"All sigma components must exceed finite-difference step delta ({delta}).")
 
         if fd_dim_indices is None:
             fd_dims = np.arange(m, dtype=int)
@@ -861,19 +804,19 @@ class HarmonicSolver:
             fd_dims = np.asarray(fd_dim_indices, dtype=int)
 
         _, g_dir_all = self.entropy_and_gradient_direct(
-            X, y_labeled, th_vec, eps=eps, anisotropic=True, dim_indices=None, reuse_lu=True
+            X, y_labeled, sig_vec, eps=eps, anisotropic=True, dim_indices=None, reuse_lu=True
         )
         _, g_adj_all = self.entropy_and_gradient_adjoint(
-            X, y_labeled, th_vec, eps=eps, anisotropic=True
+            X, y_labeled, sig_vec, eps=eps, anisotropic=True
         )
 
         g_fd_sub = np.empty(len(fd_dims), dtype=np.float64)
         for i, d_col in enumerate(fd_dims):
-            th_p = th_vec.copy()
-            th_m = th_vec.copy()
-            th_p[d_col] += delta
-            th_m[d_col] -= delta
-            g_fd_sub[i] = (_eval_entropy(th_p) - _eval_entropy(th_m)) / (2.0 * delta)
+            sig_p = sig_vec.copy()
+            sig_m = sig_vec.copy()
+            sig_p[d_col] += delta
+            sig_m[d_col] -= delta
+            g_fd_sub[i] = (_eval_entropy(sig_p) - _eval_entropy(sig_m)) / (2.0 * delta)
 
         g_dir_sub = np.asarray(g_dir_all)[fd_dims]
         g_adj_sub = np.asarray(g_adj_all)[fd_dims]
@@ -926,6 +869,7 @@ class HarmonicSolver:
         eps: float = 0.01,
         method: Literal["direct", "adjoint"] = "adjoint",
         anisotropic: bool = True,
+        lr: float | None = None,
         max_iter: int = 50,
         ftol: float = 1e-9,
         gtol: float = 1e-6,
@@ -934,12 +878,15 @@ class HarmonicSolver:
     ) -> dict[str, Any]:
         """
         Minimize PageRank-smoothed CMN binary entropy H_eps(f_tilde) over
-        theta = log(sigma) using L-BFGS-B with box constraints.
+        length-scales sigma_d > 0 using plain Gradient Descent (ZGL 2003, Sec. 6):
+            sigma^(t+1) = clip(sigma^(t) - lr * grad_sigma H_eps, sigma_min, sigma_max).
 
         Supports:
         - method='direct', anisotropic=False  (Method 3: 1D isotropic GD)
         - method='adjoint', anisotropic=True  (Method 4: m-D anisotropic GD)
 
+        If `lr` is None, defaults to `med_sig0` when `anisotropic=False` and
+        `med_sig0 * min(sqrt(m), 10.0)` when `anisotropic=True`.
         Note: y_true, if provided, is used exclusively for diagnostic logging
         along optimization iterations and never enters the objective or gradient.
         """
@@ -952,56 +899,59 @@ class HarmonicSolver:
 
         if anisotropic:
             if np.isscalar(sigma_init):
-                sig0 = np.full(m, float(sigma_init), dtype=np.float64)
+                sigma_0 = np.full(m, float(sigma_init), dtype=np.float64)
             else:
-                sig0 = np.asarray(sigma_init, dtype=np.float64).ravel().copy()
-                if len(sig0) != m:
-                    raise ValueError(f"sigma_init length {len(sig0)} != feature dim {m}.")
-            theta_0 = np.log(sig0)
+                sigma_0 = np.asarray(sigma_init, dtype=np.float64).ravel().copy()
+                if len(sigma_0) != m:
+                    raise ValueError(f"sigma_init length {len(sigma_0)} != feature dim {m}.")
         else:
-            sig0_scalar = float(np.mean(sigma_init))
-            theta_0 = np.array([np.log(sig0_scalar)], dtype=np.float64)
+            sig0_scalar = float(sigma_init) if np.isscalar(sigma_init) else float(np.mean(np.asarray(sigma_init, dtype=np.float64)))
+            sigma_0 = np.array([sig0_scalar], dtype=np.float64)
+
+        if np.any(~np.isfinite(sigma_0)) or np.any(sigma_0 <= 0.0):
+            raise ValueError("All entries of sigma_init must be finite and strictly positive.")
 
         if sigma_bounds is None:
-            med_sig0 = float(np.median(np.exp(theta_0)))
+            med_sig0 = float(np.median(sigma_0))
             s_lo, s_hi = 0.1 * med_sig0, 100.0 * med_sig0
         else:
             s_lo, s_hi = float(sigma_bounds[0]), float(sigma_bounds[1])
             if s_lo <= 0.0 or s_hi <= s_lo:
                 raise ValueError(f"Invalid sigma_bounds={sigma_bounds}.")
+            med_sig0 = float(np.median(sigma_0))
 
-        bounds = [(float(np.log(s_lo)), float(np.log(s_hi)))] * len(theta_0)
-        theta_0 = np.clip(theta_0, bounds[0][0], bounds[0][1])
+        if lr is None:
+            lr_eff = med_sig0 * (min(float(np.sqrt(m)), 10.0) if anisotropic else 1.0)
+        else:
+            lr_eff = float(lr)
+        if not np.isfinite(lr_eff) or lr_eff <= 0.0:
+            raise ValueError(f"Learning rate lr must be finite and > 0, got {lr_eff}.")
 
-        eval_cache: dict[bytes, tuple[float, np.ndarray, dict[str, Any]]] = {}
+        sigma_cur = np.clip(sigma_0, s_lo, s_hi)
+        n_fev = 0
 
-        def _evaluate(th_arr: np.ndarray) -> tuple[float, np.ndarray, dict[str, Any]]:
-            key = np.asarray(th_arr, dtype=np.float64).tobytes()
-            if key in eval_cache:
-                return eval_cache[key]
-
+        def _evaluate(sig_arr: np.ndarray) -> tuple[float, np.ndarray, dict[str, Any]]:
+            nonlocal n_fev
+            n_fev += 1
+            sig_arg: float | np.ndarray = sig_arr if anisotropic else float(sig_arr[0])
             if method == "direct":
                 ent, grad, info = self.entropy_and_gradient_direct(
-                    X, y_labeled, th_arr, eps=eps, anisotropic=anisotropic,
+                    X, y_labeled, sig_arg, eps=eps, anisotropic=anisotropic,
                     reuse_lu=True, return_info=True
                 )
             else:
                 ent, grad, info = self.entropy_and_gradient_adjoint(
-                    X, y_labeled, th_arr, eps=eps, anisotropic=anisotropic,
+                    X, y_labeled, sig_arg, eps=eps, anisotropic=anisotropic,
                     return_info=True
                 )
-
             grad_arr = np.atleast_1d(np.asarray(grad, dtype=np.float64)).copy()
-            if len(eval_cache) > 32:
-                eval_cache.clear()
-            eval_cache[key] = (float(ent), grad_arr, info)
-            return eval_cache[key]
+            return float(ent), grad_arr, info
 
         def _build_log_entry(iter_idx: int, ent: float, grad_arr: np.ndarray, info: dict[str, Any], elapsed: float) -> dict[str, Any]:
             sig_cur = info["sigma_vec"]
             entry: dict[str, Any] = {
                 "iter": int(iter_idx),
-                "entropy_bits": float(ent),
+                "entropy": float(ent),
                 "grad_norm": float(np.linalg.norm(grad_arr)),
                 "sigma_min": float(np.min(sig_cur)),
                 "sigma_median": float(np.median(sig_cur)),
@@ -1024,52 +974,68 @@ class HarmonicSolver:
         trajectory: list[dict[str, Any]] = []
 
         # Log iteration t = 0
-        ent0, grad0, info0 = _evaluate(theta_0)
+        ent0, grad0, info0 = _evaluate(sigma_cur)
+        if not (np.isfinite(ent0) and np.all(np.isfinite(grad0))):
+            raise ValueError("Non-finite initial entropy or gradient encountered in optimize_sigma_entropy.")
         trajectory.append(_build_log_entry(0, ent0, grad0, info0, time.perf_counter() - t_start))
 
-        iter_counter = [0]
+        ent_cur, grad_cur, info_cur = ent0, grad0, info0
+        n_iter_done = 0
+        converged = False
+        message = f"Reached max_iter={int(max_iter)}"
 
-        def _obj_and_grad(th_arr: np.ndarray) -> tuple[float, np.ndarray]:
-            ent, grad_arr, _ = _evaluate(th_arr)
-            return ent, grad_arr
+        for it in range(1, int(max_iter) + 1):
+            if float(np.linalg.norm(grad_cur)) <= float(gtol):
+                converged = True
+                message = "Converged: ||grad|| <= gtol"
+                break
 
-        def _callback(xk: np.ndarray) -> None:
-            iter_counter[0] += 1
-            ent_k, grad_k, info_k = _evaluate(xk)
+            sigma_next = np.clip(sigma_cur - lr_eff * grad_cur, s_lo, s_hi)
+            if not np.all(np.isfinite(sigma_next)):
+                message = f"Stopped at iter {it}: non-finite sigma update"
+                break
+
+            ent_next, grad_next, info_next = _evaluate(sigma_next)
+            if not (np.isfinite(ent_next) and np.all(np.isfinite(grad_next))):
+                message = f"Stopped at iter {it}: non-finite entropy or gradient"
+                break
+
+            d_ent = abs(ent_cur - ent_next)
+            sigma_cur, ent_cur, grad_cur, info_cur = sigma_next, ent_next, grad_next, info_next
+            n_iter_done = it
             trajectory.append(
-                _build_log_entry(iter_counter[0], ent_k, grad_k, info_k, time.perf_counter() - t_start)
+                _build_log_entry(it, ent_cur, grad_cur, info_cur, time.perf_counter() - t_start)
             )
 
-        res = scipy.optimize.minimize(
-            _obj_and_grad,
-            theta_0,
-            method="L-BFGS-B",
-            jac=True,
-            bounds=bounds,
-            callback=_callback,
-            options={"maxiter": int(max_iter), "ftol": float(ftol), "gtol": float(gtol)},
-        )
+            if d_ent <= float(ftol):
+                converged = True
+                message = "Converged: |dH| <= ftol"
+                break
+            if float(np.linalg.norm(grad_cur)) <= float(gtol):
+                converged = True
+                message = "Converged: ||grad|| <= gtol"
+                break
 
         total_time = time.perf_counter() - t_start
-        ent_f, grad_f, info_f = _evaluate(res.x)
-        sigma_opt = np.exp(res.x) if anisotropic else float(np.exp(res.x[0]))
+        sigma_opt: float | np.ndarray = sigma_cur.copy() if anisotropic else float(sigma_cur[0])
 
         return {
             "sigma_opt": sigma_opt,
-            "theta_opt": res.x.copy(),
-            "entropy_init_bits": float(ent0),
-            "entropy_final_bits": float(ent_f),
-            "grad_norm_final": float(np.linalg.norm(grad_f)),
-            "f_u": info_f["f_u"],
-            "f_tilde": info_f["f_tilde"],
-            "deg_min": float(info_f["deg_min"]),
+            "entropy_init": float(ent0),
+            "entropy_final": float(ent_cur),
+            "acc_init": trajectory[0].get("acc_cmn"),
+            "grad_norm_final": float(np.linalg.norm(grad_cur)),
+            "lr": float(lr_eff),
+            "f_u": info_cur["f_u"],
+            "f_tilde": info_cur["f_tilde"],
+            "deg_min": float(info_cur["deg_min"]),
             "L_idx": L_idx,
             "U_idx": U_idx,
             "classes": classes,
-            "n_iter": int(res.nit),
-            "n_fev": int(res.nfev),
-            "success": bool(res.success),
-            "message": str(res.message),
+            "n_iter": int(n_iter_done),
+            "n_fev": int(n_fev),
+            "success": bool(converged or np.isfinite(ent_cur)),
+            "message": str(message),
             "time_sec": float(total_time),
             "trajectory": trajectory,
         }

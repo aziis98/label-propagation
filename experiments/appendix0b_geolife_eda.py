@@ -8,7 +8,7 @@ labels y to tune sigma or k:
 2. Absence of residual sentinels/outliers (-777, NaN/Inf, v>45, |a|>15) and
    dense RBF degree check deg_min(W) > 0 for c in {0.20, 0.35, 0.50} * d_med.
 3. Stationary / duplicate points (ds < 0.5 m, v < 0.1 m/s, ||x_i-x_j|| < 1e-6)
-   and k-NN connectivity analysis (k=5, 10, symmetrization='average').
+   and k-NN connectivity analysis (k=5, 10, symmetrization='union').
 4. Pairwise Euclidean distance quantiles and 1-NN distance window on X_std
    for Geolife_bin and Geolife_4 (Balanced & Natural Imbalanced).
 5. Class balance, distinct traj_id counts/lengths, split feasibility, and 2D
@@ -244,7 +244,7 @@ def run_appendix0b_geolife_eda() -> dict[str, Any]:
         solver_k = HarmonicSolver(
             sigma=sigma_ref,
             k_neighbors=k_val,
-            knn_symmetrization="average",
+            knn_symmetrization="union",
         )
         W_k = solver_k.build_weight_matrix(X_bin)
         info_k = solver_k.analyze_connectivity(W_k, L_ref, U_ref)

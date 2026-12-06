@@ -6,8 +6,8 @@ under CMN decision rule on paired regimes l=92 (u=2108) and l=10 (u=2190) across
 stratified splits (trial_seeds = [100, 101, 102, 103, 104]):
   1. Manual Fixed (sigma_fix from App. 1 + 0.20*d_med control)
   2. Entropy + PageRank 1D (25-pt log scan at eps=0.01 + multi-eps diagnostic)
-  3. Direct GD 1D (Theorem 3, L-BFGS-B in log-scale) + Direct vs Adjoint benchmark on d=[1,2,4,6]
-  4. Adjoint GD 6D (Corollary 1, L-BFGS-B on anisotropic physical scales [x, y, v, a, |dtheta|, z])
+  3. Direct GD 1D (ZGL Sec. 6, plain GD on sigma > 0) + Direct vs Adjoint benchmark on d=[1,2,4,6]
+  4. Adjoint GD 6D (Adjoint extension, plain GD on anisotropic scales [x, y, v, a, |dtheta|, z])
 """
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ def _compute_cmn_metrics(f_tilde: np.ndarray, y_u: np.ndarray) -> dict[str, floa
         "roc_auc": auc,
         "log_loss": ll,
         "brier_score": bs,
-        "entropy_bits": ent,
+        "entropy": ent,
     }
 
 
@@ -131,7 +131,7 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
     gcheck = solver.verify_gradients(
         X,
         y_lab_92_0,
-        theta=np.log(sigma_fix),
+        sigma=sigma_fix,
         eps=EPS_PAGERANK,
         delta=1e-6,
         fd_dim_indices=np.arange(n_features),
@@ -153,6 +153,7 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
         method_trial_records.setdefault((l_val, method_name), []).append(rec)
 
     baseline_h001: dict[tuple[int, int], float] = {}
+    baseline_acc001: dict[tuple[int, int], float] = {}
 
     # -------------------------------------------------------------------------
     # BLOCK 1: Method 1 — Manual Fixed Scales
@@ -185,9 +186,12 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
                 f_u_pr, _, _, _, _, _ = solver.solve_pagerank_harmonic(
                     W_man, L_idx, U_idx, f_l, eps=EPS_PAGERANK
                 )
-                h_001 = float(HarmonicSolver.compute_binary_entropy(HarmonicSolver.cmn_probabilities_binary(f_u_pr, q)))
+                ft_pr = HarmonicSolver.cmn_probabilities_binary(f_u_pr, q)
+                h_001 = float(HarmonicSolver.compute_binary_entropy(ft_pr))
+                acc_001 = float(accuracy_score(y[U_idx], (ft_pr >= 0.5).astype(int)))
                 if m_label.startswith("Manual Fixed"):
                     baseline_h001[(l_val, t_idx)] = h_001
+                    baseline_acc001[(l_val, t_idx)] = acc_001
 
                 met = _compute_cmn_metrics(f_tilde, y[U_idx])
                 _record_trial(
@@ -195,9 +199,13 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
                     m_label,
                     {
                         **met,
-                        "entropy_init_bits": h_001,
-                        "entropy_final_bits": h_001,
+                        "acc_init": met["acc_cmn"],
+                        "err_init": 1.0 - met["acc_cmn"],
+                        "err_cmn": 1.0 - met["acc_cmn"],
+                        "entropy_init": h_001,
+                        "entropy_final": h_001,
                         "deg_min": deg_min_man,
+                        "sigma_init": sig_val,
                         "sigma_min": sig_val,
                         "sigma_median": sig_val,
                         "sigma_max": sig_val,
@@ -209,7 +217,7 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
             recs = method_trial_records[(l_val, m_label)]
             print(
                 f"  l={l_val:2d} | {m_label:<28} | Acc={np.mean([r['acc_cmn'] for r in recs])*100:5.2f}% | "
-                f"H_0.01={np.mean([r['entropy_final_bits'] for r in recs]):.4f} bits | "
+                f"H_0.01={np.mean([r['entropy_final'] for r in recs]):.4f} (ln) | "
                 f"LogLoss={np.mean([r['log_loss'] for r in recs]):.4f}"
             )
 
@@ -244,7 +252,7 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
                 )
                 ft_g = HarmonicSolver.cmn_probabilities_binary(f_u_g, q0)
                 m_g = _compute_cmn_metrics(ft_g, y[U0])
-                ents.append(m_g["entropy_bits"])
+                ents.append(m_g["entropy"])
                 accs.append(m_g["acc_cmn"])
                 lls.append(m_g["log_loss"])
                 dmins.append(deg_m)
@@ -253,7 +261,7 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
                     "eps": eps_val,
                     "c": float(c_val),
                     "sigma": float(sig_val),
-                    "entropy_bits": m_g["entropy_bits"],
+                    "entropy": m_g["entropy"],
                     "acc_cmn": m_g["acc_cmn"],
                     "log_loss": m_g["log_loss"],
                     "brier_score": m_g["brier_score"],
@@ -312,9 +320,13 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
                 "Entropy + PageRank 1D",
                 {
                     **met,
-                    "entropy_init_bits": baseline_h001[(l_val, t_idx)],
-                    "entropy_final_bits": met["entropy_bits"],
+                    "acc_init": baseline_acc001[(l_val, t_idx)],
+                    "err_init": 1.0 - baseline_acc001[(l_val, t_idx)],
+                    "err_cmn": 1.0 - met["acc_cmn"],
+                    "entropy_init": baseline_h001[(l_val, t_idx)],
+                    "entropy_final": met["entropy"],
                     "deg_min": deg_star,
+                    "sigma_init": sigma_fix,
                     "sigma_min": sig_star,
                     "sigma_median": sig_star,
                     "sigma_max": sig_star,
@@ -338,15 +350,15 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
     print("[Block 3] Gradient Benchmark: Direct (Naive & LU) vs Adjoint on d=[1, 2, 4, 6]")
     print("-" * 92)
     L_92_0, U_92_0, y_lab_92_0 = splits[92][0]
-    theta_bench = np.full(n_features, np.log(sigma_fix), dtype=np.float64)
+    sigma_bench = np.full(n_features, sigma_fix, dtype=np.float64)
 
-    _ = solver.entropy_and_gradient_adjoint(X, y_lab_92_0, theta_bench, eps=EPS_PAGERANK, anisotropic=True)
+    _ = solver.entropy_and_gradient_adjoint(X, y_lab_92_0, sigma_bench, eps=EPS_PAGERANK, anisotropic=True)
     adj_times = []
     grad_adj_full = None
     for _ in range(3):
         t0 = time.perf_counter()
         _, grad_adj_full = solver.entropy_and_gradient_adjoint(
-            X, y_lab_92_0, theta_bench, eps=EPS_PAGERANK, anisotropic=True
+            X, y_lab_92_0, sigma_bench, eps=EPS_PAGERANK, anisotropic=True
         )
         adj_times.append(time.perf_counter() - t0)
     time_adjoint_sec = float(np.mean(adj_times))
@@ -357,13 +369,13 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
         dims = np.arange(d_val, dtype=int)
         t0 = time.perf_counter()
         _, grad_dir_lu = solver.entropy_and_gradient_direct(
-            X, y_lab_92_0, theta_bench, eps=EPS_PAGERANK, anisotropic=True, dim_indices=dims, reuse_lu=True
+            X, y_lab_92_0, sigma_bench, eps=EPS_PAGERANK, anisotropic=True, dim_indices=dims, reuse_lu=True
         )
         time_dir_lu = time.perf_counter() - t0
 
         t0 = time.perf_counter()
         _, _ = solver.entropy_and_gradient_direct(
-            X, y_lab_92_0, theta_bench, eps=EPS_PAGERANK, anisotropic=True, dim_indices=dims, reuse_lu=False
+            X, y_lab_92_0, sigma_bench, eps=EPS_PAGERANK, anisotropic=True, dim_indices=dims, reuse_lu=False
         )
         time_dir_naive = time.perf_counter() - t0
 
@@ -406,20 +418,25 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
         for t_idx, (_, _, y_lab) in enumerate(splits[l_val]):
             opt3 = solver.optimize_sigma_entropy(
                 X, y_lab, sigma_init=sigma_fix, eps=EPS_PAGERANK,
-                method="direct", anisotropic=False,
+                method="direct", anisotropic=False, lr=1.5,
                 max_iter=40, ftol=1e-9, gtol=1e-6, sigma_bounds=sigma_bounds, y_true=y,
             )
             U_idx = opt3["U_idx"]
             met = _compute_cmn_metrics(opt3["f_tilde"], y[U_idx])
             sig_opt = float(opt3["sigma_opt"])
+            acc_init_3 = float(opt3["acc_init"]) if opt3["acc_init"] is not None else baseline_acc001[(l_val, t_idx)]
             _record_trial(
                 l_val,
                 "Direct GD 1D",
                 {
                     **met,
-                    "entropy_init_bits": opt3["entropy_init_bits"],
-                    "entropy_final_bits": opt3["entropy_final_bits"],
+                    "acc_init": acc_init_3,
+                    "err_init": 1.0 - acc_init_3,
+                    "err_cmn": 1.0 - met["acc_cmn"],
+                    "entropy_init": opt3["entropy_init"],
+                    "entropy_final": opt3["entropy_final"],
                     "deg_min": opt3["deg_min"],
+                    "sigma_init": sigma_fix,
                     "sigma_min": sig_opt,
                     "sigma_median": sig_opt,
                     "sigma_max": sig_opt,
@@ -436,7 +453,7 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
             f"  l={l_val:2d} | Direct GD 1D                 | "
             f"Acc={np.mean([r['acc_cmn'] for r in recs3])*100:5.2f}% | "
             f"sigma*={np.mean([r['sigma_median'] for r in recs3]):.4f} | "
-            f"H={np.mean([r['entropy_final_bits'] for r in recs3]):.4f} | Time={np.mean([r['time_sec'] for r in recs3]):.2f}s"
+            f"H={np.mean([r['entropy_final'] for r in recs3]):.4f} (ln) | Time={np.mean([r['time_sec'] for r in recs3]):.2f}s"
         )
 
         # Method 4: Adjoint GD 6D
@@ -444,13 +461,14 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
         for t_idx, (_, _, y_lab) in enumerate(splits[l_val]):
             opt4 = solver.optimize_sigma_entropy(
                 X, y_lab, sigma_init=sigma_init_vec, eps=EPS_PAGERANK,
-                method="adjoint", anisotropic=True,
+                method="adjoint", anisotropic=True, lr=3.0,
                 max_iter=60, ftol=1e-9, gtol=1e-6, sigma_bounds=sigma_bounds, y_true=y,
             )
             U_idx = opt4["U_idx"]
             met = _compute_cmn_metrics(opt4["f_tilde"], y[U_idx])
             sig_vec = np.asarray(opt4["sigma_opt"], dtype=np.float64)
             aniso_sigmas_store[l_val].append(sig_vec.copy())
+            acc_init_4 = float(opt4["acc_init"]) if opt4["acc_init"] is not None else baseline_acc001[(l_val, t_idx)]
 
             frac_supp = float(np.mean(sig_vec > 1.25 * sigma_fix))
             frac_sharp = float(np.mean(sig_vec < 0.80 * sigma_fix))
@@ -459,9 +477,13 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
                 "Adjoint GD 6D",
                 {
                     **met,
-                    "entropy_init_bits": opt4["entropy_init_bits"],
-                    "entropy_final_bits": opt4["entropy_final_bits"],
+                    "acc_init": acc_init_4,
+                    "err_init": 1.0 - acc_init_4,
+                    "err_cmn": 1.0 - met["acc_cmn"],
+                    "entropy_init": opt4["entropy_init"],
+                    "entropy_final": opt4["entropy_final"],
                     "deg_min": opt4["deg_min"],
+                    "sigma_init": sigma_fix,
                     "sigma_min": float(np.min(sig_vec)),
                     "sigma_median": float(np.median(sig_vec)),
                     "sigma_max": float(np.max(sig_vec)),
@@ -478,7 +500,7 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
         print(
             f"  l={l_val:2d} | Adjoint GD 6D                | "
             f"Acc={np.mean([r['acc_cmn'] for r in recs4])*100:5.2f}% | "
-            f"H={np.mean([r['entropy_final_bits'] for r in recs4]):.4f} | "
+            f"H={np.mean([r['entropy_final'] for r in recs4]):.4f} (ln) | "
             f"sig={[round(float(x), 3) for x in mean_vec]} | Time={np.mean([r['time_sec'] for r in recs4]):.2f}s"
         )
 
@@ -521,6 +543,7 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
         for m_name in method_order:
             recs = method_trial_records[(l_val, m_name)]
             acc_m = float(np.mean([r["acc_cmn"] for r in recs]))
+            acc_s = float(np.std([r["acc_cmn"] for r in recs]))
             sig_min_m = float(np.mean([r["sigma_min"] for r in recs]))
             sig_med_m = float(np.mean([r["sigma_median"] for r in recs]))
             sig_max_m = float(np.mean([r["sigma_max"] for r in recs]))
@@ -529,9 +552,22 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
                 "l": l_val,
                 "u": u_val,
                 "method": m_name,
+                "entropy_init_mean": float(np.mean([r["entropy_init"] for r in recs])),
+                "entropy_init_std": float(np.std([r["entropy_init"] for r in recs])),
+                "entropy_final_mean": float(np.mean([r["entropy_final"] for r in recs])),
+                "entropy_final_std": float(np.std([r["entropy_final"] for r in recs])),
+                "acc_init_mean": float(np.mean([r["acc_init"] for r in recs])),
+                "err_init_mean": float(np.mean([r["err_init"] for r in recs])),
                 "acc_cmn_mean": acc_m,
-                "acc_cmn_std": float(np.std([r["acc_cmn"] for r in recs])),
+                "acc_cmn_std": acc_s,
+                "err_cmn_mean": 1.0 - acc_m,
+                "err_cmn_std": acc_s,
                 "delta_acc_vs_fix": acc_m - fix_acc_mean,
+                "sigma_init": float(np.mean([r["sigma_init"] for r in recs])),
+                "sigma_min": sig_min_m,
+                "sigma_median": sig_med_m,
+                "sigma_max": sig_max_m,
+                "sigma_summary": sig_str,
                 "macro_f1_mean": float(np.mean([r["macro_f1"] for r in recs])),
                 "macro_f1_std": float(np.std([r["macro_f1"] for r in recs])),
                 "roc_auc_mean": float(np.mean([r["roc_auc"] for r in recs])),
@@ -540,14 +576,7 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
                 "log_loss_std": float(np.std([r["log_loss"] for r in recs])),
                 "brier_score_mean": float(np.mean([r["brier_score"] for r in recs])),
                 "brier_score_std": float(np.std([r["brier_score"] for r in recs])),
-                "entropy_init_bits": float(np.mean([r["entropy_init_bits"] for r in recs])),
-                "entropy_final_bits": float(np.mean([r["entropy_final_bits"] for r in recs])),
-                "entropy_final_bits_std": float(np.std([r["entropy_final_bits"] for r in recs])),
                 "deg_min_mean": float(np.mean([r["deg_min"] for r in recs])),
-                "sigma_min_mean": sig_min_m,
-                "sigma_median_mean": sig_med_m,
-                "sigma_max_mean": sig_max_m,
-                "sigma_summary": sig_str,
                 "frac_suppressed": float(np.mean([r["frac_suppressed"] for r in recs])),
                 "frac_sharpened": float(np.mean([r["frac_sharpened"] for r in recs])),
                 "time_sec_mean": float(np.mean([r["time_sec"] for r in recs])),
@@ -555,6 +584,17 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
             })
     _save_csv(metrics_dir / "appendix3_geolife_methods_comparison.csv", comp_rows)
     print(f"\n  Saved all 5 Appendix 3 CSV metrics in {metrics_dir}")
+    print("\n" + "-" * 108)
+    print("ZGL Table 1 Summary — Geolife_bin (H in ln, Err% & Acc_CMN% before -> after)")
+    print("-" * 108)
+    for r in comp_rows:
+        print(
+            f"  l={r['l']:2d} | {r['method']:<27} | "
+            f"H: {r['entropy_init_mean']:.4f}->{r['entropy_final_mean']:.4f} | "
+            f"Err: {r['err_init_mean']*100:5.2f}%->{r['err_cmn_mean']*100:5.2f}% | "
+            f"Acc: {r['acc_init_mean']*100:5.2f}%->{r['acc_cmn_mean']*100:5.2f}% | "
+            f"sigma: {r['sigma_init']:.3f} -> {r['sigma_summary']}"
+        )
 
     # -------------------------------------------------------------------------
     # FIGURES
@@ -578,7 +618,7 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
         ax_l.axvline(dd["c_ent"], color="#d62728", linestyle="-.", linewidth=1.8, label=rf"$\sigma^*_{{\mathrm{{ent}}}}={dd['c_ent']:.2f}\,d_{{\mathrm{{med}}}}$")
         ax_l.set_xscale("log")
         ax_l.set_xlabel(r"Normalized Scale $c = \sigma / d_{\mathrm{med}}$", fontsize=10)
-        ax_l.set_ylabel(r"CMN Entropy $H_\epsilon(\tilde{f})$ [bits]", fontsize=10)
+        ax_l.set_ylabel(r"CMN Entropy $H_\epsilon(\tilde{f})$ ($\ln$)", fontsize=10)
         ax_l.set_title(rf"$\mathrm{{Geolife\_bin}}$ ($l={l_val}$, Trial 0): PageRank Smoothing", fontsize=11, fontweight="bold")
         ax_l.legend(loc="lower right", fontsize=8.2)
         ax_l.grid(True, alpha=0.28)
@@ -617,13 +657,13 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
         for m_name, col, ls in [("Direct GD 1D", "#1f77b4", "--"), ("Adjoint GD 6D", "#d62728", "-")]:
             tr_t0 = [tr for tr in trajectory_rows if tr["l"] == l_val and tr["method"] == m_name and tr["trial"] == 0]
             iters = [tr["iter"] for tr in tr_t0]
-            ents = [tr["entropy_bits"] for tr in tr_t0]
+            ents = [tr["entropy"] for tr in tr_t0]
             accs = [tr["acc_cmn"] * 100.0 for tr in tr_t0]
             lls = [tr["log_loss"] for tr in tr_t0]
             ax_h.plot(iters, ents, linestyle=ls, marker="o", markersize=3.5, linewidth=2.0, color=col, label=m_name)
             ax_m.plot(iters, accs, linestyle=ls, marker="o", markersize=3.5, linewidth=2.0, color=col, label=f"{m_name} Acc")
-        ax_h.set_xlabel("L-BFGS-B Iteration $t$", fontsize=10)
-        ax_h.set_ylabel(r"Entropy $H_{0.01}(t)$ [bits]", fontsize=10)
+        ax_h.set_xlabel("GD Iteration $t$", fontsize=10)
+        ax_h.set_ylabel(r"Entropy $H_{0.01}(t)$ ($\ln$)", fontsize=10)
         ax_h.set_title(rf"Optimization Convergence ($l={l_val}$, Trial 0)", fontsize=11, fontweight="bold")
         ax_h.legend(loc="upper right", fontsize=9)
         ax_h.grid(True, alpha=0.28)
@@ -634,7 +674,7 @@ def run_appendix3_geolife_sigma() -> list[dict[str, Any]]:
             iters = [tr["iter"] for tr in tr_t0]
             lls = [tr["log_loss"] for tr in tr_t0]
             ax_m2.plot(iters, lls, linestyle=ls, linewidth=1.8, color=col, label=f"{m_name} LogLoss")
-        ax_m.set_xlabel("L-BFGS-B Iteration $t$", fontsize=10)
+        ax_m.set_xlabel("GD Iteration $t$", fontsize=10)
         ax_m.set_ylabel("CMN Accuracy (%)", fontsize=10)
         ax_m2.set_ylabel("Log-Loss", fontsize=10, color="darkorange")
         h1, l1 = ax_m.get_legend_handles_labels()

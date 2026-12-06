@@ -24,6 +24,7 @@ matplotlib.use("Agg")
 from matplotlib.collections import LineCollection
 import matplotlib.pyplot as plt
 import numpy as np
+import scipy.linalg
 from sklearn.metrics import accuracy_score
 from tqdm import tqdm
 
@@ -53,6 +54,14 @@ def _save_csv(path: Path, rows: list[dict]) -> None:
     if not rows:
         return
     write_csv(path, list(rows[0].keys()), rows)
+
+
+def _nanmean_std(vals: list[float]) -> tuple[float, float]:
+    arr = np.asarray(vals, dtype=np.float64)
+    finite = arr[np.isfinite(arr)]
+    if finite.size == 0:
+        return float("nan"), float("nan")
+    return float(np.mean(finite)), float(np.std(finite))
 
 
 def _load_fixed_sigmas(metrics_dir: Path) -> dict[str, float]:
@@ -129,7 +138,7 @@ def _run_phase4a_knn_scan(metrics_dir: Path, figures_dir: Path) -> None:
             solver = HarmonicSolver(
                 sigma=sigma,
                 k_neighbors=k_val,
-                knn_symmetrization="average",
+                knn_symmetrization="union",
                 epsilon_reg=1e-10,
             )
             W = solver.build_weight_matrix(X)
@@ -149,34 +158,41 @@ def _run_phase4a_knn_scan(metrics_dir: Path, figures_dir: Path) -> None:
                 F_L[y_L == 0, 0] = 1.0
                 F_L[y_L == 1, 1] = 1.0
 
-                F_U = solver.solve_harmonic(W, L_idx, U_idx, F_L)
-                conn = solver.connectivity_info_
-                assert conn is not None
-
-                pred_t = solver.predict_thresh(F_U, classes=np.array([0, 1]))
-                pred_c = solver.predict_cmn(F_U, y_L, classes=np.array([0, 1]))
-
-                acc_t = float(accuracy_score(y_true_U, pred_t))
-                acc_c = float(accuracy_score(y_true_U, pred_c))
+                conn = solver.analyze_connectivity(W, L_idx, U_idx)
                 iso_pct = 100.0 * conn["n_isolated_unlabeled"] / len(U_idx)
-
-                acc_t_list.append(acc_t)
-                acc_c_list.append(acc_c)
                 n_comp_list.append(conn["n_components"])
                 n_seedless_list.append(conn["n_seedless_components"])
                 iso_pct_list.append(iso_pct)
+
+                try:
+                    F_U = solver.solve_harmonic(W, L_idx, U_idx, F_L)
+                    pred_t = solver.predict_thresh(F_U, classes=np.array([0, 1]))
+                    pred_c = solver.predict_cmn(F_U, y_L, classes=np.array([0, 1]))
+                    acc_t = float(accuracy_score(y_true_U, pred_t))
+                    acc_c = float(accuracy_score(y_true_U, pred_c))
+                    fu_panel: np.ndarray | None = F_U[:, 1].copy()
+                except (scipy.linalg.LinAlgError, ValueError):
+                    acc_t = float("nan")
+                    acc_c = float("nan")
+                    fu_panel = None
+
+                acc_t_list.append(acc_t)
+                acc_c_list.append(acc_c)
 
                 if trial == 0 and k_val in panel_k_values:
                     grid_panel_data[d_name]["panels"][k_label] = {
                         "W": W if k_val is not None else None,
                         "L_idx": L_idx,
                         "U_idx": U_idx,
-                        "f_u": F_U[:, 1].copy(),
+                        "f_u": fu_panel,
                         "acc_cmn": acc_c,
                         "n_components": conn["n_components"],
                         "n_isolated": conn["n_isolated_unlabeled"],
                     }
 
+            acc_t_m, acc_t_s = _nanmean_std(acc_t_list)
+            acc_c_m, acc_c_s = _nanmean_std(acc_c_list)
+            n_valid = int(np.sum(np.isfinite(acc_c_list)))
             row = {
                 "dataset": d_name,
                 "k_label": k_label,
@@ -185,10 +201,11 @@ def _run_phase4a_knn_scan(metrics_dir: Path, figures_dir: Path) -> None:
                 "l": l_count,
                 "u": u_count,
                 "sigma": round(sigma, 6),
-                "acc_thresh_mean": float(np.mean(acc_t_list)),
-                "acc_thresh_std": float(np.std(acc_t_list)),
-                "acc_cmn_mean": float(np.mean(acc_c_list)),
-                "acc_cmn_std": float(np.std(acc_c_list)),
+                "n_valid_trials": n_valid,
+                "acc_thresh_mean": acc_t_m,
+                "acc_thresh_std": acc_t_s,
+                "acc_cmn_mean": acc_c_m,
+                "acc_cmn_std": acc_c_s,
                 "n_components_mean": float(np.mean(n_comp_list)),
                 "n_components_std": float(np.std(n_comp_list)),
                 "n_seedless_components_mean": float(np.mean(n_seedless_list)),
@@ -199,9 +216,15 @@ def _run_phase4a_knn_scan(metrics_dir: Path, figures_dir: Path) -> None:
             scan_rows.append(row)
             dataset_scan_rows.append(row)
 
+            cmn_str = (
+                f"{row['acc_cmn_mean']*100:5.2f}% +/- {row['acc_cmn_std']*100:4.2f}%"
+                if np.isfinite(row["acc_cmn_mean"])
+                else "  N/A (singular)"
+            )
+            thr_str = f"{row['acc_thresh_mean']*100:5.2f}%" if np.isfinite(row["acc_thresh_mean"]) else "  N/A "
             print(
-                f"    k={k_label:<5} | CMN: {row['acc_cmn_mean']*100:5.2f}% +/- {row['acc_cmn_std']*100:4.2f}% "
-                f"| Thresh: {row['acc_thresh_mean']*100:5.2f}% | Comp: {row['n_components_mean']:5.1f} "
+                f"    k={k_label:<5} | CMN: {cmn_str} "
+                f"| Thresh: {thr_str} | Comp: {row['n_components_mean']:5.1f} "
                 f"| Seedless: {row['n_seedless_components_mean']:4.1f} "
                 f"| Iso(U): {row['isolated_unlabeled_pct_mean']:5.2f}% | Deg: {avg_deg:6.1f}"
             )
@@ -209,7 +232,8 @@ def _run_phase4a_knn_scan(metrics_dir: Path, figures_dir: Path) -> None:
         # Build summary comparison row (Dense vs Best k-NN vs k=10)
         dense_row = next(r for r in dataset_scan_rows if r["k_label"] == "dense")
         knn_only_rows = [r for r in dataset_scan_rows if r["k_label"] != "dense"]
-        best_knn_row = max(knn_only_rows, key=lambda r: r["acc_cmn_mean"])
+        valid_knn_rows = [r for r in knn_only_rows if np.isfinite(r["acc_cmn_mean"])]
+        best_knn_row = max(valid_knn_rows or knn_only_rows, key=lambda r: r["acc_cmn_mean"])
         k10_row = next(r for r in knn_only_rows if r["k_neighbors"] == 10)
 
         comparison_rows.append({
@@ -373,16 +397,27 @@ def _plot_phase4a_figures(
                 edge_alpha = 0.35 if k_key == "2" else (0.24 if k_key == "10" else 0.08)
                 _draw_graph_edges(ax, X, p["W"], alpha=edge_alpha, lw=0.65)
 
-            sc = ax.scatter(
-                X[U_idx, 0],
-                X[U_idx, 1],
-                c=p["f_u"],
-                cmap="viridis",
-                s=18,
-                vmin=0.0,
-                vmax=1.0,
-                zorder=2,
-            )
+            if p["f_u"] is not None:
+                sc = ax.scatter(
+                    X[U_idx, 0],
+                    X[U_idx, 1],
+                    c=p["f_u"],
+                    cmap="viridis",
+                    s=18,
+                    vmin=0.0,
+                    vmax=1.0,
+                    zorder=2,
+                )
+                status_str = f"CMN={p['acc_cmn']*100:.1f}%, Comp={p['n_components']}"
+            else:
+                ax.scatter(
+                    X[U_idx, 0],
+                    X[U_idx, 1],
+                    c="lightgray",
+                    s=18,
+                    zorder=2,
+                )
+                status_str = f"ZGL undef. ($\\Delta_{{UU}}$ sing.), Comp={p['n_components']}"
             ax.scatter(
                 X[L_idx, 0],
                 X[L_idx, 1],
@@ -397,7 +432,7 @@ def _plot_phase4a_figures(
 
             prefix = f"{d_name} — " if col_idx == 0 else ""
             ax.set_title(
-                f"{prefix}{col_title}\nCMN={p['acc_cmn']*100:.1f}%, Comp={p['n_components']}",
+                f"{prefix}{col_title}\n{status_str}",
                 fontsize=10.2,
                 fontweight="bold",
             )
@@ -451,7 +486,7 @@ def _run_phase4b_l_curve(metrics_dir: Path, figures_dir: Path) -> None:
         solver_knn10 = HarmonicSolver(
             sigma=sigma_pool,
             k_neighbors=10,
-            knn_symmetrization="average",
+            knn_symmetrization="union",
             epsilon_reg=1e-10,
         )
 
@@ -485,32 +520,44 @@ def _run_phase4b_l_curve(metrics_dir: Path, figures_dir: Path) -> None:
                 F_L[y_L == 1, 1] = 1.0
 
                 W_sub_dense = W_pool_dense[np.ix_(sub_nodes, sub_nodes)]
-                F_U_dense = solver_dense.solve_harmonic(W_sub_dense, local_L, local_U, F_L)
-                pred_dense_c = solver_dense.predict_cmn(F_U_dense, y_L, classes=np.array([0, 1]))
-                pred_dense_t = solver_dense.predict_thresh(F_U_dense, classes=np.array([0, 1]))
-                dense_c_list.append(float(np.mean(pred_dense_c == y_U)))
-                dense_t_list.append(float(np.mean(pred_dense_t == y_U)))
+                try:
+                    F_U_dense = solver_dense.solve_harmonic(W_sub_dense, local_L, local_U, F_L)
+                    pred_dense_c = solver_dense.predict_cmn(F_U_dense, y_L, classes=np.array([0, 1]))
+                    pred_dense_t = solver_dense.predict_thresh(F_U_dense, classes=np.array([0, 1]))
+                    dense_c_list.append(float(np.mean(pred_dense_c == y_U)))
+                    dense_t_list.append(float(np.mean(pred_dense_t == y_U)))
+                except (scipy.linalg.LinAlgError, ValueError):
+                    dense_c_list.append(float("nan"))
+                    dense_t_list.append(float("nan"))
 
                 W_sub_knn = solver_knn10.build_weight_matrix(X_pool[sub_nodes])
-                F_U_knn = solver_knn10.solve_harmonic(W_sub_knn, local_L, local_U, F_L)
-                pred_knn_c = solver_knn10.predict_cmn(F_U_knn, y_L, classes=np.array([0, 1]))
-                pred_knn_t = solver_knn10.predict_thresh(F_U_knn, classes=np.array([0, 1]))
-                knn_c_list.append(float(np.mean(pred_knn_c == y_U)))
-                knn_t_list.append(float(np.mean(pred_knn_t == y_U)))
+                try:
+                    F_U_knn = solver_knn10.solve_harmonic(W_sub_knn, local_L, local_U, F_L)
+                    pred_knn_c = solver_knn10.predict_cmn(F_U_knn, y_L, classes=np.array([0, 1]))
+                    pred_knn_t = solver_knn10.predict_thresh(F_U_knn, classes=np.array([0, 1]))
+                    knn_c_list.append(float(np.mean(pred_knn_c == y_U)))
+                    knn_t_list.append(float(np.mean(pred_knn_t == y_U)))
+                except (scipy.linalg.LinAlgError, ValueError):
+                    knn_c_list.append(float("nan"))
+                    knn_t_list.append(float("nan"))
 
+            d_cmn_m, d_cmn_s = _nanmean_std(dense_c_list)
+            d_thr_m, d_thr_s = _nanmean_std(dense_t_list)
+            k_cmn_m, k_cmn_s = _nanmean_std(knn_c_list)
+            k_thr_m, k_thr_s = _nanmean_std(knn_t_list)
             row_4b = {
                 "dataset": d_name,
                 "l": l_val,
                 "u": u_fixed_4b,
-                "dense_acc_cmn_mean": float(np.mean(dense_c_list)),
-                "dense_acc_cmn_std": float(np.std(dense_c_list)),
-                "dense_acc_thresh_mean": float(np.mean(dense_t_list)),
-                "dense_acc_thresh_std": float(np.std(dense_t_list)),
-                "knn10_acc_cmn_mean": float(np.mean(knn_c_list)),
-                "knn10_acc_cmn_std": float(np.std(knn_c_list)),
-                "knn10_acc_thresh_mean": float(np.mean(knn_t_list)),
-                "knn10_acc_thresh_std": float(np.std(knn_t_list)),
-                "delta_knn10_vs_dense_cmn": float(np.mean(knn_c_list) - np.mean(dense_c_list)),
+                "dense_acc_cmn_mean": d_cmn_m,
+                "dense_acc_cmn_std": d_cmn_s,
+                "dense_acc_thresh_mean": d_thr_m,
+                "dense_acc_thresh_std": d_thr_s,
+                "knn10_acc_cmn_mean": k_cmn_m,
+                "knn10_acc_cmn_std": k_cmn_s,
+                "knn10_acc_thresh_mean": k_thr_m,
+                "knn10_acc_thresh_std": k_thr_s,
+                "delta_knn10_vs_dense_cmn": float(k_cmn_m - d_cmn_m),
             }
             l_curve_rows.append(row_4b)
 

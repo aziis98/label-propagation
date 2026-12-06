@@ -1,7 +1,7 @@
 """
 Appendix 4: Sparse Symmetrized k-NN Graph vs Dense RBF on Geolife_bin (Replica of Phase 4).
 
-Dataset: Geolife_bin (n=2200, m=6, X_std), sigma_fix from App. 1, knn_symmetrization='average'.
+Dataset: Geolife_bin (n=2200, m=6, X_std), sigma_fix from App. 1, knn_symmetrization='union'.
 - App. 4A: Scan k in [2, 3, 5, 8, 10, 15, 25, 50, 100] + dense at l=10 (10 paired trials).
 - App. 4B: Learning curves over l in [2, 6, 10, 20, 40, 80] comparing k=10 (and best-k) vs Dense RBF.
 """
@@ -26,6 +26,7 @@ import matplotlib.pyplot as plt
 from matplotlib.collections import LineCollection
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 import numpy as np
+import scipy.linalg
 from sklearn.metrics import accuracy_score
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -45,6 +46,14 @@ def _save_csv(path: Path, rows: list[dict[str, Any]]) -> None:
         writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         writer.writeheader()
         writer.writerows(rows)
+
+
+def _nanmean_std(vals: list[float]) -> tuple[float, float]:
+    arr = np.asarray(vals, dtype=np.float64)
+    finite = arr[np.isfinite(arr)]
+    if finite.size == 0:
+        return float("nan"), float("nan")
+    return float(np.mean(finite)), float(np.std(finite))
 
 
 def _graph_edge_stats(W: np.ndarray) -> tuple[float, float]:
@@ -83,7 +92,7 @@ def run_appendix4_geolife_knn() -> tuple[list[dict[str, Any]], list[dict[str, An
     else:
         d_med = compute_median_distance(X, max_samples=2200, seed=42)
         sigma = 0.50 * d_med
-    print(f"  n={n}, m={X.shape[1]} | d_med={d_med:.4f}, sigma_fix={sigma:.4f}, knn_symmetrization='average'")
+    print(f"  n={n}, m={X.shape[1]} | d_med={d_med:.4f}, sigma_fix={sigma:.4f}, knn_symmetrization='union'")
 
     # -------------------------------------------------------------------------
     # App. 4A: k scan at l=10 (10 paired trials)
@@ -102,7 +111,7 @@ def run_appendix4_geolife_knn() -> tuple[list[dict[str, Any]], list[dict[str, An
         solver = HarmonicSolver(
             sigma=sigma,
             k_neighbors=k_val,
-            knn_symmetrization="average",
+            knn_symmetrization="union",
             epsilon_reg=1e-10,
         )
         W = solver.build_weight_matrix(X)
@@ -116,29 +125,38 @@ def run_appendix4_geolife_knn() -> tuple[list[dict[str, Any]], list[dict[str, An
             y_U = y[U_idx]
             conn = solver.analyze_connectivity(W, L_idx, U_idx)
             F_L = np.column_stack([(y_L == 0).astype(float), (y_L == 1).astype(float)])
-            F_U = solver.solve_harmonic(W, L_idx, U_idx, F_L, compute_cond=False)
-            pred_t = solver.predict_thresh(F_U)
-            pred_c = solver.predict_cmn(F_U, y_L)
-
-            acc_t = float(accuracy_score(y_U, pred_t))
-            acc_c = float(accuracy_score(y_U, pred_c))
-            acc_t_list.append(acc_t)
-            acc_c_list.append(acc_c)
             n_comp_list.append(conn["n_components"])
             n_seedless_list.append(conn["n_seedless_components"])
             iso_pct_list.append(100.0 * conn["n_isolated_unlabeled"] / max(len(U_idx), 1))
+
+            try:
+                F_U = solver.solve_harmonic(W, L_idx, U_idx, F_L, compute_cond=False)
+                pred_t = solver.predict_thresh(F_U)
+                pred_c = solver.predict_cmn(F_U, y_L)
+                acc_t = float(accuracy_score(y_U, pred_t))
+                acc_c = float(accuracy_score(y_U, pred_c))
+                fu_panel: np.ndarray | None = F_U[:, 1].copy()
+            except (scipy.linalg.LinAlgError, ValueError):
+                acc_t = float("nan")
+                acc_c = float("nan")
+                fu_panel = None
+
+            acc_t_list.append(acc_t)
+            acc_c_list.append(acc_c)
 
             if t_idx == 0 and k_label in ("2", "10", "50", "dense"):
                 map_panels[k_label] = {
                     "W": W if k_val is not None else None,
                     "L_idx": L_idx,
                     "U_idx": U_idx,
-                    "f_u": F_U[:, 1].copy(),
+                    "f_u": fu_panel,
                     "acc_cmn": acc_c,
                     "n_comp": conn["n_components"],
                     "avg_deg": avg_deg,
                 }
 
+        acc_t_m, acc_t_s = _nanmean_std(acc_t_list)
+        acc_c_m, acc_c_s = _nanmean_std(acc_c_list)
         row = {
             "dataset": "Geolife_bin",
             "k_label": k_label,
@@ -147,10 +165,11 @@ def run_appendix4_geolife_knn() -> tuple[list[dict[str, Any]], list[dict[str, An
             "l": l_4a,
             "u": n - l_4a,
             "sigma": round(sigma, 6),
-            "acc_thresh_mean": float(np.mean(acc_t_list)),
-            "acc_thresh_std": float(np.std(acc_t_list)),
-            "acc_cmn_mean": float(np.mean(acc_c_list)),
-            "acc_cmn_std": float(np.std(acc_c_list)),
+            "n_valid_trials": int(np.sum(np.isfinite(acc_c_list))),
+            "acc_thresh_mean": acc_t_m,
+            "acc_thresh_std": acc_t_s,
+            "acc_cmn_mean": acc_c_m,
+            "acc_cmn_std": acc_c_s,
             "n_components_mean": float(np.mean(n_comp_list)),
             "n_components_std": float(np.std(n_comp_list)),
             "n_seedless_components_mean": float(np.mean(n_seedless_list)),
@@ -159,16 +178,23 @@ def run_appendix4_geolife_knn() -> tuple[list[dict[str, Any]], list[dict[str, An
             "edge_density": edge_dens,
         }
         scan_rows.append(row)
+        cmn_str = (
+            f"{row['acc_cmn_mean']*100:5.2f}% ± {row['acc_cmn_std']*100:4.2f}%"
+            if np.isfinite(row["acc_cmn_mean"])
+            else "N/A (singular)"
+        )
+        thr_str = f"{row['acc_thresh_mean']*100:5.2f}%" if np.isfinite(row["acc_thresh_mean"]) else " N/A "
         print(
-            f"  k={k_label:<5} | CMN={row['acc_cmn_mean']*100:5.2f}% ± {row['acc_cmn_std']*100:4.2f}% | "
-            f"Thresh={row['acc_thresh_mean']*100:5.2f}% | Comp={row['n_components_mean']:4.1f} | "
+            f"  k={k_label:<5} | CMN={cmn_str} | "
+            f"Thresh={thr_str} | Comp={row['n_components_mean']:4.1f} | "
             f"IsoU={row['isolated_unlabeled_pct_mean']:5.2f}% | Deg={avg_deg:6.1f}"
         )
 
     _save_csv(metrics_dir / "appendix4_geolife_knn_scan.csv", scan_rows)
 
     knn_only_rows = [r for r in scan_rows if r["k_neighbors"] > 0]
-    best_knn_row = max(knn_only_rows, key=lambda r: r["acc_cmn_mean"])
+    valid_knn_rows = [r for r in knn_only_rows if np.isfinite(r["acc_cmn_mean"])]
+    best_knn_row = max(valid_knn_rows or knn_only_rows, key=lambda r: r["acc_cmn_mean"])
     best_k = int(best_knn_row["k_neighbors"])
     print(f"  Best k-NN at l=10: k={best_k} (CMN={best_knn_row['acc_cmn_mean']*100:.2f}%)")
 
@@ -184,7 +210,7 @@ def run_appendix4_geolife_knn() -> tuple[list[dict[str, Any]], list[dict[str, An
     # Precompute W once per config
     W_cache: dict[str, np.ndarray] = {}
     for label_cfg, k_val in eval_configs:
-        s_tmp = HarmonicSolver(sigma=sigma, k_neighbors=k_val, knn_symmetrization="average")
+        s_tmp = HarmonicSolver(sigma=sigma, k_neighbors=k_val, knn_symmetrization="union")
         W_cache[label_cfg] = s_tmp.build_weight_matrix(X)
 
     l_curve_rows: list[dict[str, Any]] = []
@@ -195,27 +221,33 @@ def run_appendix4_geolife_knn() -> tuple[list[dict[str, Any]], list[dict[str, An
     for l_val in l_grid_4b:
         splits_l = [sample_stratified_split(y, l=l_val, u=None, seed=42 + t * 1000) for t in range(n_trials)]
         for label_cfg, k_val in eval_configs:
-            s_tmp = HarmonicSolver(sigma=sigma, k_neighbors=k_val, knn_symmetrization="average")
+            s_tmp = HarmonicSolver(sigma=sigma, k_neighbors=k_val, knn_symmetrization="union")
             W_cfg = W_cache[label_cfg]
             acc_t_l, acc_c_l = [], []
             for L_idx, U_idx in splits_l:
                 y_L = y[L_idx]
                 y_U = y[U_idx]
                 F_L = np.column_stack([(y_L == 0).astype(float), (y_L == 1).astype(float)])
-                F_U = s_tmp.solve_harmonic(W_cfg, L_idx, U_idx, F_L, compute_cond=False)
-                acc_t_l.append(float(accuracy_score(y_U, s_tmp.predict_thresh(F_U))))
-                acc_c_l.append(float(accuracy_score(y_U, s_tmp.predict_cmn(F_U, y_L))))
+                try:
+                    F_U = s_tmp.solve_harmonic(W_cfg, L_idx, U_idx, F_L, compute_cond=False)
+                    acc_t_l.append(float(accuracy_score(y_U, s_tmp.predict_thresh(F_U))))
+                    acc_c_l.append(float(accuracy_score(y_U, s_tmp.predict_cmn(F_U, y_L))))
+                except (scipy.linalg.LinAlgError, ValueError):
+                    acc_t_l.append(float("nan"))
+                    acc_c_l.append(float("nan"))
 
+            acc_t_lm, acc_t_ls = _nanmean_std(acc_t_l)
+            acc_c_lm, acc_c_ls = _nanmean_std(acc_c_l)
             row = {
                 "dataset": "Geolife_bin",
                 "graph_type": label_cfg,
                 "k_neighbors": -1 if k_val is None else int(k_val),
                 "l": l_val,
                 "u": n - l_val,
-                "acc_thresh_mean": float(np.mean(acc_t_l)),
-                "acc_thresh_std": float(np.std(acc_t_l)),
-                "acc_cmn_mean": float(np.mean(acc_c_l)),
-                "acc_cmn_std": float(np.std(acc_c_l)),
+                "acc_thresh_mean": acc_t_lm,
+                "acc_thresh_std": acc_t_ls,
+                "acc_cmn_mean": acc_c_lm,
+                "acc_cmn_std": acc_c_ls,
             }
             l_curve_rows.append(row)
             curve_plot_data[label_cfg]["cmn_m"].append(row["acc_cmn_mean"] * 100.0)
@@ -316,12 +348,17 @@ def run_appendix4_geolife_knn() -> tuple[list[dict[str, Any]], list[dict[str, An
             lc = LineCollection(segs, colors="gray", linewidths=0.35, alpha=0.22, zorder=1)
             ax.add_collection(lc)
 
-        sc = ax.scatter(x_km[U_p], y_km[U_p], c=fu_p, cmap="coolwarm", vmin=0.0, vmax=1.0,
-                        s=8, alpha=0.80, edgecolors="none", zorder=2)
+        if fu_p is not None:
+            sc = ax.scatter(x_km[U_p], y_km[U_p], c=fu_p, cmap="coolwarm", vmin=0.0, vmax=1.0,
+                            s=8, alpha=0.80, edgecolors="none", zorder=2)
+            acc_txt = f"CMN Acc = {mp['acc_cmn']*100:.2f}%"
+        else:
+            ax.scatter(x_km[U_p], y_km[U_p], c="lightgray", s=8, alpha=0.80, edgecolors="none", zorder=2)
+            acc_txt = r"ZGL undef. ($\Delta_{UU}$ sing.)"
         ax.scatter(x_km[L_p], y_km[L_p], c=y[L_p], cmap="coolwarm", vmin=0.0, vmax=1.0,
                    marker="*", s=140, edgecolors="black", linewidths=0.7, zorder=4)
         ax.set_title(
-            f"{title_k} (deg={mp['avg_deg']:.1f}, comp={mp['n_comp']})\nCMN Acc = {mp['acc_cmn']*100:.2f}%",
+            f"{title_k} (deg={mp['avg_deg']:.1f}, comp={mp['n_comp']})\n{acc_txt}",
             fontsize=10.5, fontweight="bold",
         )
         ax.set_xlabel("$x_m$ [km]", fontsize=10)
@@ -342,7 +379,10 @@ def run_appendix4_geolife_knn() -> tuple[list[dict[str, Any]], list[dict[str, An
             if len(segs_z) > 3000:
                 segs_z = segs_z[:3000]
             axins.add_collection(LineCollection(segs_z, colors="dimgray", linewidths=0.45, alpha=0.35, zorder=1))
-        axins.scatter(x_km[U_p], y_km[U_p], c=fu_p, cmap="coolwarm", vmin=0.0, vmax=1.0, s=10, zorder=2)
+        if fu_p is not None:
+            axins.scatter(x_km[U_p], y_km[U_p], c=fu_p, cmap="coolwarm", vmin=0.0, vmax=1.0, s=10, zorder=2)
+        else:
+            axins.scatter(x_km[U_p], y_km[U_p], c="lightgray", s=10, zorder=2)
         axins.set_xlim(*zoom_xlim)
         axins.set_ylim(*zoom_ylim)
         axins.set_xticks([])

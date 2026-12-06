@@ -74,7 +74,7 @@ def _compute_cmn_metrics(f_tilde: np.ndarray, y_U: np.ndarray) -> dict[str, floa
         "roc_auc": float(roc_auc_score(y_U, f_tilde)),
         "log_loss": float(log_loss(y_U, f_tilde_clip, labels=[0, 1])),
         "brier_score": float(brier_score_loss(y_U, f_tilde)),
-        "entropy_bits": HarmonicSolver.compute_binary_entropy(f_tilde),
+        "entropy": HarmonicSolver.compute_binary_entropy(f_tilde),
     }
 
 
@@ -154,7 +154,7 @@ def run_phase3_sigma_study() -> None:
     gcheck_sub = solver.verify_gradients(
         X_sub_diag,
         y_lab_sub,
-        theta=np.log(0.5 * d_med_sub),
+        sigma=0.5 * d_med_sub,
         eps=EPS_PAGERANK,
         delta=1e-6,
         fd_dim_indices=np.arange(16),
@@ -167,7 +167,7 @@ def run_phase3_sigma_study() -> None:
     gcheck_mnist = solver.verify_gradients(
         X,
         y_lab_92_t0,
-        theta=np.log(sigma_fix),
+        sigma=sigma_fix,
         eps=EPS_PAGERANK,
         delta=1e-6,
         fd_dim_indices=fd_dims_mnist,
@@ -214,6 +214,7 @@ def run_phase3_sigma_study() -> None:
         ("Manual Control (0.20 d_med)", sigma_ctrl),
     ]
     baseline_h001: dict[tuple[int, int], float] = {}
+    baseline_acc001: dict[tuple[int, int], float] = {}
 
     for l_val in REGIMES:
         for m_label, sig_val in fixed_configs:
@@ -238,18 +239,24 @@ def run_phase3_sigma_study() -> None:
                 )
                 f_tilde_eps = HarmonicSolver.cmn_probabilities_binary(f_u_eps, q)
                 h_001 = HarmonicSolver.compute_binary_entropy(f_tilde_eps)
+                acc_001 = float(accuracy_score(y[U_idx], (f_tilde_eps >= 0.5).astype(int)))
 
                 if m_label == "Manual Fixed (0.50 d_med)":
                     baseline_h001[(l_val, t_idx)] = h_001
+                    baseline_acc001[(l_val, t_idx)] = acc_001
 
                 _record_trial(
                     l_val,
                     m_label,
                     {
                         **met,
-                        "entropy_init_bits": h_001,
-                        "entropy_final_bits": h_001,
+                        "acc_init": met["acc_cmn"],
+                        "err_init": 1.0 - met["acc_cmn"],
+                        "err_cmn": 1.0 - met["acc_cmn"],
+                        "entropy_init": h_001,
+                        "entropy_final": h_001,
                         "deg_min": deg_min,
+                        "sigma_init": sig_val,
                         "sigma_min": sig_val,
                         "sigma_median": sig_val,
                         "sigma_max": sig_val,
@@ -262,7 +269,7 @@ def run_phase3_sigma_study() -> None:
             print(
                 f"  l={l_val:2d} | {m_label:<27} | "
                 f"Acc={np.mean([r['acc_cmn'] for r in recs])*100:5.2f}% | "
-                f"H_0.01={np.mean([r['entropy_final_bits'] for r in recs]):.4f} bits | "
+                f"H_0.01={np.mean([r['entropy_final'] for r in recs]):.4f} (ln) | "
                 f"LogLoss={np.mean([r['log_loss'] for r in recs]):.4f}"
             )
 
@@ -314,7 +321,7 @@ def run_phase3_sigma_study() -> None:
                         "eps": eps_v,
                         "c_factor": float(c_val),
                         "sigma": float(sig_val),
-                        "entropy_bits": met["entropy_bits"],
+                        "entropy": met["entropy"],
                         "acc_cmn": met["acc_cmn"],
                         "macro_f1": met["macro_f1"],
                         "roc_auc": met["roc_auc"],
@@ -325,7 +332,7 @@ def run_phase3_sigma_study() -> None:
                 )
                 diag_curves[eps_v]["c"].append(float(c_val))
                 diag_curves[eps_v]["sigma"].append(float(sig_val))
-                diag_curves[eps_v]["entropy"].append(met["entropy_bits"])
+                diag_curves[eps_v]["entropy"].append(met["entropy"])
                 diag_curves[eps_v]["acc"].append(met["acc_cmn"])
                 diag_curves[eps_v]["log_loss"].append(met["log_loss"])
                 diag_curves[eps_v]["brier"].append(met["brier_score"])
@@ -380,9 +387,13 @@ def run_phase3_sigma_study() -> None:
                 "Entropy + PageRank 1D",
                 {
                     **met,
-                    "entropy_init_bits": baseline_h001[(l_val, t_idx)],
-                    "entropy_final_bits": met["entropy_bits"],
+                    "acc_init": baseline_acc001[(l_val, t_idx)],
+                    "err_init": 1.0 - baseline_acc001[(l_val, t_idx)],
+                    "err_cmn": 1.0 - met["acc_cmn"],
+                    "entropy_init": baseline_h001[(l_val, t_idx)],
+                    "entropy_final": met["entropy"],
                     "deg_min": deg_min_star,
+                    "sigma_init": sigma_fix,
                     "sigma_min": sig_star,
                     "sigma_median": sig_star,
                     "sigma_max": sig_star,
@@ -408,11 +419,11 @@ def run_phase3_sigma_study() -> None:
     print("-" * 92)
 
     L_92_0, U_92_0, y_lab_92_0 = splits[92][0]
-    theta_bench = np.full(n_features, np.log(sigma_fix), dtype=np.float64)
+    sigma_bench = np.full(n_features, sigma_fix, dtype=np.float64)
 
     # Warmup BLAS / SciPy
     _ = solver.entropy_and_gradient_adjoint(
-        X, y_lab_92_0, theta_bench, eps=EPS_PAGERANK, anisotropic=True
+        X, y_lab_92_0, sigma_bench, eps=EPS_PAGERANK, anisotropic=True
     )
 
     # Measure Adjoint (computes all 784 gradients simultaneously)
@@ -421,7 +432,7 @@ def run_phase3_sigma_study() -> None:
     for _ in range(3):
         t0 = time.perf_counter()
         _, grad_adj_full = solver.entropy_and_gradient_adjoint(
-            X, y_lab_92_0, theta_bench, eps=EPS_PAGERANK, anisotropic=True
+            X, y_lab_92_0, sigma_bench, eps=EPS_PAGERANK, anisotropic=True
         )
         adj_times.append(time.perf_counter() - t0)
     time_adjoint_sec = float(np.mean(adj_times))
@@ -430,7 +441,7 @@ def run_phase3_sigma_study() -> None:
     # Pre-measure setup and 1 linear solve cost to decide naive extrapolation threshold (25s)
     f_l_92_0 = (y[L_92_0] == 1).astype(np.float64)
     t_s0 = time.perf_counter()
-    W_b = solver.build_weight_matrix(X, sigma=np.exp(theta_bench), k_neighbors=None)
+    W_b = solver.build_weight_matrix(X, sigma=sigma_bench, k_neighbors=None)
     f_u_b, _, _, d_b, P_b, _ = solver.solve_pagerank_harmonic(
         W_b, L_92_0, U_92_0, f_l_92_0, eps=EPS_PAGERANK
     )
@@ -455,7 +466,7 @@ def run_phase3_sigma_study() -> None:
         # Direct (LU reused)
         t0 = time.perf_counter()
         _, grad_dir_lu = solver.entropy_and_gradient_direct(
-            X, y_lab_92_0, theta_bench, eps=EPS_PAGERANK,
+            X, y_lab_92_0, sigma_bench, eps=EPS_PAGERANK,
             anisotropic=True, dim_indices=dims, reuse_lu=True
         )
         time_dir_lu = time.perf_counter() - t0
@@ -472,7 +483,7 @@ def run_phase3_sigma_study() -> None:
         if d_val <= 16 or est_naive_time <= 25.0:
             t0 = time.perf_counter()
             _, _ = solver.entropy_and_gradient_direct(
-                X, y_lab_92_0, theta_bench, eps=EPS_PAGERANK,
+                X, y_lab_92_0, sigma_bench, eps=EPS_PAGERANK,
                 anisotropic=True, dim_indices=dims, reuse_lu=False
             )
             time_dir_naive = time.perf_counter() - t0
@@ -482,7 +493,7 @@ def run_phase3_sigma_study() -> None:
             n_probe = 20
             probe_dims = dims[:n_probe]
             t0 = time.perf_counter()
-            W_n = solver.build_weight_matrix(X, sigma=np.exp(theta_bench), k_neighbors=None)
+            W_n = solver.build_weight_matrix(X, sigma=sigma_bench, k_neighbors=None)
             f_u_n, _, _, d_n, P_n, _ = solver.solve_pagerank_harmonic(
                 W_n, L_92_0, U_92_0, f_l_92_0, eps=EPS_PAGERANK
             )
@@ -506,7 +517,7 @@ def run_phase3_sigma_study() -> None:
             for d_col in probe_dims:
                 x_all_d = X[:, d_col]
                 x_u_d = X_U_n[:, d_col]
-                r_d = (2.0 / (sigma_fix ** 2)) * (
+                r_d = (2.0 / (sigma_fix ** 3)) * (
                     row_sum_n * (x_u_d ** 2)
                     - 2.0 * x_u_d * (A_diff_n @ x_all_d)
                     + (A_diff_n @ (x_all_d ** 2))
@@ -566,6 +577,7 @@ def run_phase3_sigma_study() -> None:
                 eps=EPS_PAGERANK,
                 method="direct",
                 anisotropic=False,
+                lr=5.0,
                 max_iter=40,
                 ftol=1e-9,
                 gtol=1e-6,
@@ -575,15 +587,20 @@ def run_phase3_sigma_study() -> None:
             U_idx = opt3["U_idx"]
             met = _compute_cmn_metrics(opt3["f_tilde"], y[U_idx])
             sig_opt = float(opt3["sigma_opt"])
+            acc_init_3 = float(opt3["acc_init"]) if opt3["acc_init"] is not None else baseline_acc001[(l_val, t_idx)]
 
             _record_trial(
                 l_val,
                 "Direct GD 1D",
                 {
                     **met,
-                    "entropy_init_bits": opt3["entropy_init_bits"],
-                    "entropy_final_bits": opt3["entropy_final_bits"],
+                    "acc_init": acc_init_3,
+                    "err_init": 1.0 - acc_init_3,
+                    "err_cmn": 1.0 - met["acc_cmn"],
+                    "entropy_init": opt3["entropy_init"],
+                    "entropy_final": opt3["entropy_final"],
                     "deg_min": opt3["deg_min"],
+                    "sigma_init": sigma_fix,
                     "sigma_min": sig_opt,
                     "sigma_median": sig_opt,
                     "sigma_max": sig_opt,
@@ -608,7 +625,7 @@ def run_phase3_sigma_study() -> None:
             f"  l={l_val:2d} | Direct GD 1D     | "
             f"Acc={np.mean([r['acc_cmn'] for r in recs3])*100:5.2f}% | "
             f"sigma*={np.mean([r['sigma_median'] for r in recs3]):.4f} | "
-            f"H={np.mean([r['entropy_final_bits'] for r in recs3]):.4f} bits | "
+            f"H={np.mean([r['entropy_final'] for r in recs3]):.4f} (ln) | "
             f"Time={np.mean([r['time_sec'] for r in recs3]):.2f}s"
         )
 
@@ -624,6 +641,7 @@ def run_phase3_sigma_study() -> None:
                 eps=EPS_PAGERANK,
                 method="adjoint",
                 anisotropic=True,
+                lr=25.0,
                 max_iter=50,
                 ftol=1e-9,
                 gtol=1e-6,
@@ -634,6 +652,7 @@ def run_phase3_sigma_study() -> None:
             met = _compute_cmn_metrics(opt4["f_tilde"], y[U_idx])
             sig_vec = np.asarray(opt4["sigma_opt"], dtype=np.float64)
             aniso_sigmas_store[l_val].append(sig_vec)
+            acc_init_4 = float(opt4["acc_init"]) if opt4["acc_init"] is not None else baseline_acc001[(l_val, t_idx)]
 
             sig_act = sig_vec[active_pixel_mask]
             frac_supp = float(np.mean(sig_act > 1.5 * sigma_fix))
@@ -644,9 +663,13 @@ def run_phase3_sigma_study() -> None:
                 "Adjoint GD 784D",
                 {
                     **met,
-                    "entropy_init_bits": opt4["entropy_init_bits"],
-                    "entropy_final_bits": opt4["entropy_final_bits"],
+                    "acc_init": acc_init_4,
+                    "err_init": 1.0 - acc_init_4,
+                    "err_cmn": 1.0 - met["acc_cmn"],
+                    "entropy_init": opt4["entropy_init"],
+                    "entropy_final": opt4["entropy_final"],
                     "deg_min": opt4["deg_min"],
+                    "sigma_init": sigma_fix,
                     "sigma_min": float(np.min(sig_act)),
                     "sigma_median": float(np.median(sig_act)),
                     "sigma_max": float(np.max(sig_act)),
@@ -719,6 +742,7 @@ def run_phase3_sigma_study() -> None:
         for m_name in method_order:
             recs = method_trial_records[(l_val, m_name)]
             acc_m = float(np.mean([r["acc_cmn"] for r in recs]))
+            acc_s = float(np.std([r["acc_cmn"] for r in recs]))
             s_min_m = float(np.mean([r["sigma_min"] for r in recs]))
             s_med_m = float(np.mean([r["sigma_median"] for r in recs]))
             s_max_m = float(np.mean([r["sigma_max"] for r in recs]))
@@ -732,9 +756,22 @@ def run_phase3_sigma_study() -> None:
                     "l": l_val,
                     "u": u_val,
                     "method": m_name,
+                    "entropy_init_mean": float(np.mean([r["entropy_init"] for r in recs])),
+                    "entropy_init_std": float(np.std([r["entropy_init"] for r in recs])),
+                    "entropy_final_mean": float(np.mean([r["entropy_final"] for r in recs])),
+                    "entropy_final_std": float(np.std([r["entropy_final"] for r in recs])),
+                    "acc_init_mean": float(np.mean([r["acc_init"] for r in recs])),
+                    "err_init_mean": float(np.mean([r["err_init"] for r in recs])),
                     "acc_cmn_mean": acc_m,
-                    "acc_cmn_std": float(np.std([r["acc_cmn"] for r in recs])),
+                    "acc_cmn_std": acc_s,
+                    "err_cmn_mean": 1.0 - acc_m,
+                    "err_cmn_std": acc_s,
                     "delta_acc_vs_fix": acc_m - base_acc,
+                    "sigma_init": float(np.mean([r["sigma_init"] for r in recs])),
+                    "sigma_min": s_min_m,
+                    "sigma_median": s_med_m,
+                    "sigma_max": s_max_m,
+                    "sigma_summary": sig_summary,
                     "macro_f1_mean": float(np.mean([r["macro_f1"] for r in recs])),
                     "macro_f1_std": float(np.std([r["macro_f1"] for r in recs])),
                     "roc_auc_mean": float(np.mean([r["roc_auc"] for r in recs])),
@@ -743,14 +780,7 @@ def run_phase3_sigma_study() -> None:
                     "log_loss_std": float(np.std([r["log_loss"] for r in recs])),
                     "brier_score_mean": float(np.mean([r["brier_score"] for r in recs])),
                     "brier_score_std": float(np.std([r["brier_score"] for r in recs])),
-                    "entropy_init_bits": float(np.mean([r["entropy_init_bits"] for r in recs])),
-                    "entropy_final_bits": float(np.mean([r["entropy_final_bits"] for r in recs])),
-                    "entropy_final_bits_std": float(np.std([r["entropy_final_bits"] for r in recs])),
                     "deg_min_mean": float(np.mean([r["deg_min"] for r in recs])),
-                    "sigma_min_mean": s_min_m,
-                    "sigma_median_mean": s_med_m,
-                    "sigma_max_mean": s_max_m,
-                    "sigma_summary": sig_summary,
                     "frac_suppressed": float(np.mean([r["frac_suppressed"] for r in recs])),
                     "frac_sharpened": float(np.mean([r["frac_sharpened"] for r in recs])),
                     "time_sec_mean": float(np.mean([r["time_sec"] for r in recs])),
@@ -760,6 +790,17 @@ def run_phase3_sigma_study() -> None:
 
     _save_csv(metrics_dir / "phase3_methods_comparison.csv", comparison_rows)
     print(f"\n[OK] All 5 metric files saved under {metrics_dir}")
+    print("\n" + "-" * 108)
+    print("ZGL Table 1 Summary — MNIST_bin (H in ln, Err% & Acc_CMN% before -> after)")
+    print("-" * 108)
+    for r in comparison_rows:
+        print(
+            f"  l={r['l']:2d} | {r['method']:<27} | "
+            f"H: {r['entropy_init_mean']:.4f}->{r['entropy_final_mean']:.4f} | "
+            f"Err: {r['err_init_mean']*100:5.2f}%->{r['err_cmn_mean']*100:5.2f}% | "
+            f"Acc: {r['acc_init_mean']*100:5.2f}%->{r['acc_cmn_mean']*100:5.2f}% | "
+            f"sigma: {r['sigma_init']:.3f} -> {r['sigma_summary']}"
+        )
 
     # =========================================================================
     # FIGURES
@@ -792,9 +833,9 @@ def run_phase3_sigma_study() -> None:
         ax_h.axvline(0.50, color="dimgray", linestyle="--", linewidth=1.3, label=r"$\sigma_{\mathrm{fix}} = 0.50\,d_{\mathrm{med}}$")
         ax_h.axvline(pdata["c_ent"], color="darkblue", linestyle=":", linewidth=1.6, label=rf"$\sigma^*_{{\mathrm{{ent}}}} = {pdata['c_ent']:.2f}\,d_{{\mathrm{{med}}}}$")
         ax_h.set_xscale("log")
-        ax_h.set_ylim(-0.02, 1.05)
+        ax_h.set_ylim(-0.02, 0.74)
         ax_h.set_xlabel(r"Normalized Scale $\sigma / d_{\mathrm{med}}$ (log scale)", fontsize=10)
-        ax_h.set_ylabel(r"CMN Entropy $H_\epsilon(\tilde{f})$ [bits]", fontsize=10)
+        ax_h.set_ylabel(r"CMN Entropy $H_\epsilon(\tilde{f})$ ($\ln$)", fontsize=10)
         ax_h.set_title(
             f"MNIST_bin ($l={l_val}, u={u_val}$): PageRank Smoothing Eliminates Degenerate Minimum",
             fontsize=11, fontweight="bold",
@@ -910,26 +951,26 @@ def run_phase3_sigma_study() -> None:
         t4_rows = [r for r in trajectory_rows if r["l"] == l_val and r["method"] == "Adjoint GD 784D" and r["trial"] == 0]
 
         it3 = [r["iter"] for r in t3_rows]
-        ent3 = [r["entropy_bits"] for r in t3_rows]
+        ent3 = [r["entropy"] for r in t3_rows]
         acc3 = [r["acc_cmn"] * 100.0 for r in t3_rows]
         ll3 = [r["log_loss"] for r in t3_rows]
 
         it4 = [r["iter"] for r in t4_rows]
-        ent4 = [r["entropy_bits"] for r in t4_rows]
+        ent4 = [r["entropy"] for r in t4_rows]
         acc4 = [r["acc_cmn"] * 100.0 for r in t4_rows]
         ll4 = [r["log_loss"] for r in t4_rows]
 
-        h_fix_t0 = method_trial_records[(l_val, "Manual Fixed (0.50 d_med)")][0]["entropy_final_bits"]
-        h_scan_t0 = method_trial_records[(l_val, "Entropy + PageRank 1D")][0]["entropy_final_bits"]
+        h_fix_t0 = method_trial_records[(l_val, "Manual Fixed (0.50 d_med)")][0]["entropy_final"]
+        h_scan_t0 = method_trial_records[(l_val, "Entropy + PageRank 1D")][0]["entropy_final"]
 
         # Col 0: Entropy convergence
         ax_e = axes3[r_idx, 0]
         ax_e.plot(it3, ent3, "o-", color="darkorange", linewidth=2.1, markersize=4.5, label="Direct GD 1D (Isotropic)")
         ax_e.plot(it4, ent4, "s-", color="darkblue", linewidth=2.2, markersize=4.2, label="Adjoint GD 784D (Anisotropic)")
-        ax_e.axhline(h_fix_t0, color="dimgray", linestyle="--", linewidth=1.4, label=f"Manual Fixed ({h_fix_t0:.3f} bits)")
-        ax_e.axhline(h_scan_t0, color="teal", linestyle=":", linewidth=1.7, label=f"Entropy Scan 1D ({h_scan_t0:.3f} bits)")
-        ax_e.set_xlabel("L-BFGS-B Iteration $t$", fontsize=10)
-        ax_e.set_ylabel(r"CMN Entropy $H_{0.01}(t)$ [bits]", fontsize=10)
+        ax_e.axhline(h_fix_t0, color="dimgray", linestyle="--", linewidth=1.4, label=f"Manual Fixed ({h_fix_t0:.3f})")
+        ax_e.axhline(h_scan_t0, color="teal", linestyle=":", linewidth=1.7, label=f"Entropy Scan 1D ({h_scan_t0:.3f})")
+        ax_e.set_xlabel("GD Iteration $t$", fontsize=10)
+        ax_e.set_ylabel(r"CMN Entropy $H_{0.01}(t)$ ($\ln$)", fontsize=10)
         ax_e.set_title(f"MNIST_bin ($l={l_val}, u={u_val}$, Trial 0): Entropy Minimization", fontsize=11, fontweight="bold")
         ax_e.legend(loc="upper right", fontsize=8.5)
         ax_e.grid(True, alpha=0.28)
@@ -938,7 +979,7 @@ def run_phase3_sigma_study() -> None:
         ax_m = axes3[r_idx, 1]
         l_a3 = ax_m.plot(it3, acc3, "o-", color="darkorange", linewidth=2.0, markersize=4.2, label="Acc 1D (%)")
         l_a4 = ax_m.plot(it4, acc4, "s-", color="darkblue", linewidth=2.2, markersize=4.2, label="Acc 784D (%)")
-        ax_m.set_xlabel("L-BFGS-B Iteration $t$", fontsize=10)
+        ax_m.set_xlabel("GD Iteration $t$", fontsize=10)
         ax_m.set_ylabel(r"CMN Accuracy on $U$ (%)", color="darkblue", fontsize=10)
         ax_m.tick_params(axis="y", labelcolor="darkblue")
 
