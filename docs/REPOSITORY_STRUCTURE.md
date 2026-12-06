@@ -27,6 +27,7 @@ label-propagation/
 │   ├── datasets.py                   # Synthetic, MNIST, and Geolife loaders + stratified/trajectory-disjoint splits
 │   ├── cross_validation.py           # Leakage-free nested CV on trajectory/user-disjoint folds
 │   ├── overfitting.py                # Effective capacity, Dirichlet energy, ECE, stability, and preventions
+│   ├── local_averaging.py            # Classical local averaging baselines (Nadaraya-Watson & k-NN)
 │   ├── experiment_utils.py           # @cached_step decorator and cross-platform CSV writer
 │   └── label_propagation/
 │       └── __init__.py               # Package CLI entry point
@@ -38,6 +39,7 @@ label-propagation/
 │   ├── phase3_sigma_study.py         # Phase 3: Scale selection & learning (Manual, Entropy+PR, Direct, Adjoint)
 │   ├── phase4_knn_toy2d.py           # Phase 4: Sparse k-NN vs dense RBF (Toy 2D)
 │   ├── phase5_multiclass_mnist.py    # Phase 5: 10-class MNIST (Balanced vs Imbalanced)
+│   ├── phase6_local_averaging.py     # Phase 6: Harmonic Diffusion vs Local Averaging (NW & k-NN)
 │   ├── appendix0_geolife_prep.py     # App. 0: Raw GeoLife v1.3 parsing, kinematic features, master pool
 │   ├── appendix0b_geolife_eda.py     # App. 0-bis: 5 anti-leakage diagnostic EDA checks
 │   ├── appendix1_geolife_binary.py   # App. 1: Binary benchmark Geolife_bin (walk vs car_bus)

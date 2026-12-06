@@ -10,7 +10,7 @@ Modular, reproducible implementation and experimental benchmark of **Semi-Superv
 
 ```text
 .
-├── main.py                      # Unified CLI entry point (--phase {1..5,appendix,cv,overfit,all} [--force] [--publish])
+├── main.py                      # Unified CLI entry point (--phase {1..6,appendix,cv,overfit,all} [--force] [--publish])
 ├── pyproject.toml / uv.lock     # Python (>= 3.14) dependencies managed via uv
 ├── .python-version              # Pinned Python version
 ├── .gitignore                   # Excludes raw data (~1.6 GB), generated results/, .venv, and local caches
@@ -21,6 +21,7 @@ Modular, reproducible implementation and experimental benchmark of **Semi-Superv
 │   ├── datasets.py              # Generators/loaders: Toy 2D, MNIST_bin, MNIST_10, Geolife_bin, Geolife_4 + splits
 │   ├── cross_validation.py      # Leakage-free nested CV (trajectory/user-disjoint folds, oracle gap, 1-NN)
 │   ├── overfitting.py           # Effective capacity, Dirichlet energy, calibration/ECE, stability, 1-SE/PageRank
+│   ├── local_averaging.py       # Classical local averaging baselines (Nadaraya-Watson & k-NN)
 │   ├── experiment_utils.py      # Decorator-based caching (@cached_step) and cross-platform CSV writer
 │   └── label_propagation/       # Package entry point for `uv run label-propagation`
 │
@@ -30,6 +31,7 @@ Modular, reproducible implementation and experimental benchmark of **Semi-Superv
 │   ├── phase3_sigma_study.py
 │   ├── phase4_knn_toy2d.py
 │   ├── phase5_multiclass_mnist.py
+│   ├── phase6_local_averaging.py
 │   ├── appendix0_geolife_prep.py
 │   ├── appendix0b_geolife_eda.py
 │   ├── appendix1_geolife_binary.py
@@ -80,6 +82,7 @@ uv run python main.py --phase 2
 uv run python main.py --phase 3
 uv run python main.py --phase 4
 uv run python main.py --phase 5
+uv run python main.py --phase 6
 
 # Run the Geolife Appendix (App. 0-bis .. App. 5 using data/geolife_processed.npz;
 # if raw data is present in data/raw/, App. 0 regenerates the master pool first)
@@ -105,6 +108,7 @@ uv run python experiments/appendix0_geolife_prep.py --raw-dir "data/raw/Geolife 
 - **Phase 3 (`phase3_sigma_study.py`):** Scale selection and learning ($\sigma$ / $\boldsymbol{\sigma}$) on `MNIST_bin` (`l=92` and `l=10`): manual search, entropy minimization on PageRank-regularized $\tilde{P}$, direct gradient with shared LU factorization, and anisotropic **Adjoint** gradient descent.
 - **Phase 4 (`phase4_knn_toy2d.py`):** Sparse symmetrized $k$-NN graphs (`average` vs `union`) vs dense RBF on 2D manifolds.
 - **Phase 5 (`phase5_multiclass_mnist.py`):** 10-class MNIST classification (`Balanced` vs `Imbalanced`), row-wise harmonic probability conservation, and per-class recall analysis.
+- **Phase 6 (`phase6_local_averaging.py`):** Comparison of Harmonic Diffusion (`Thresh` & `CMN`) against classical local averaging baselines (**Nadaraya–Watson** `Thresh`/`CMN`, **1-NN**, and **5-NN** uniform/distance) across Toy 2D, `MNIST_bin`, and `MNIST_10`.
 - **Geolife Appendix (`appendix0` – `appendix5`):** End-to-end replication on real Beijing GPS trajectories (`walk`, `bike`, `bus`, `car/taxi`) with physical kinematic features $[x_m, y_m, v, a, \Delta\theta, z]$, anti-leakage EDA, *trajectory-disjoint* splits, and ARD interpretation of learned scales.
 - **Appendix 6 — Nested Cross-Validation (`appendix6_geolife_cv.py`, `--phase cv`):** Leakage-free nested CV with trajectory/user-disjoint folds, inner grid search over $(\sigma, k, \text{decision rule})$, oracle selection-bias gap, and `1-NN` baseline.
 - **Appendix 7 — Overfitting Study (`appendix7_geolife_overfitting.py`, `--phase overfit`):** Effective capacity via the influence matrix, normalized Dirichlet energy, calibration/ECE, seed-draw stability, label-noise sensitivity, and prevention strategies (1-SE rule, held-out seed-trajectory $\sigma$, PageRank regularization).

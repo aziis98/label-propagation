@@ -23,6 +23,7 @@ SECTIONS: list[tuple[str, str, tuple[str, ...]]] = [
     ("phase3", "Phase 3 — Scale Selection & Anisotropic Learning (MNIST)", ("phase3_",)),
     ("phase4", "Phase 4 — Sparse k-NN Graphs (Toy 2D)", ("phase4_",)),
     ("phase5", "Phase 5 — Multiclass 10-Digit MNIST", ("phase5_",)),
+    ("phase6", "Phase 6 — Harmonic Diffusion vs Local Averaging (NW & k-NN)", ("phase6_",)),
     ("appendix0", "Appendix 0 & 0-bis — Geolife Data Prep & Anti-Leakage EDA", ("appendix0_", "appendix0b_")),
     ("appendix1", "Appendix 1 — Geolife Binary Benchmark", ("appendix1_",)),
     ("appendix2", "Appendix 2 — Geolife Joint (l, u) Sensitivity", ("appendix2_",)),

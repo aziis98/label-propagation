@@ -87,9 +87,9 @@ DATASET_SPECS: list[dict[str, Any]] = [
         "name": "MNIST_10 (Balanced)",
         "kind": "multiclass",
         "class_counts": [400] * 10,
-        "split_mode": "stratified",
+        "split_mode": "balanced",
         "n": 4000,
-        "factor": 0.50,
+        "factor": 0.20,
         "l_grid": [10, 20, 40, 80, 120, 200],
         "low_l": 20,
     },
@@ -99,7 +99,7 @@ DATASET_SPECS: list[dict[str, Any]] = [
         "class_counts": ZGL_IMBALANCED_COUNTS,
         "split_mode": "proportional",
         "n": 4000,
-        "factor": 0.50,
+        "factor": 0.20,
         "l_grid": [10, 20, 40, 80, 120, 200],
         "low_l": 40,
     },
@@ -312,7 +312,7 @@ def _plot_phase6_curves(metrics_dir: Path, figures_dir: Path) -> None:
 @cached_step("Phase 6c (Plot 2D Decision Boundaries)")
 def _plot_phase6_boundaries(figures_dir: Path) -> None:
     print("[Figure 2/2] Generating phase6_toy2d_boundaries.{png,pdf}...")
-    toy_specs = [s for s in DATASET_SPECS if s["key"] in ("spirals", "moons", "circles")]
+    toy_specs = [s for s in DATASET_SPECS if s.get("key") in ("spirals", "moons", "circles")]
     fig, axes = plt.subplots(3, 4, figsize=(18, 12.5))
 
     for row_idx, spec in enumerate(toy_specs):

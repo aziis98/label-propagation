@@ -8,6 +8,7 @@ Available phases:
 - Phase 3: Scale selection & learning on MNIST_bin (Manual vs PageRank Entropy vs Direct vs Adjoint)
 - Phase 4: Sparse symmetrized k-NN graph on the 3 Toy 2D datasets (excluding MNIST)
 - Phase 5: Multiclass 10-digit MNIST (Balanced vs Imbalanced, Thresh vs CMN)
+- Phase 6: Local averaging baselines (Nadaraya-Watson & k-NN) vs Harmonic across Toy 2D and MNIST
 - Appendix: Real-world Geolife GPS Trajectories case study (App. 0, 0-bis, 1..5)
 - CV (App. 6): Leakage-free nested cross-validation of the harmonic model on Geolife
 - Overfit (App. 7): Overfitting diagnostics (effective capacity, calibration, stability) and preventions
@@ -35,6 +36,7 @@ from experiments.phase2_lu_sensitivity import run_phase2_sensitivity
 from experiments.phase3_sigma_study import run_phase3_sigma_study
 from experiments.phase4_knn_toy2d import run_phase4_knn_toy2d
 from experiments.phase5_multiclass_mnist import run_phase5_multiclass_mnist
+from experiments.phase6_local_averaging import run_phase6_local_averaging
 from experiments.appendix0_geolife_prep import run_appendix0_geolife_prep
 from experiments.appendix0b_geolife_eda import run_appendix0b_geolife_eda
 from experiments.appendix1_geolife_binary import run_appendix1_geolife_binary
@@ -54,9 +56,9 @@ def main() -> None:
         "--phase",
         type=str,
         default="all",
-        choices=["1", "2", "3", "4", "5", "appendix", "cv", "overfit", "all"],
+        choices=["1", "2", "3", "4", "5", "6", "appendix", "cv", "overfit", "all"],
         help=(
-            "Specify which phase to run ('1'..'5', 'appendix', 'cv' for the Appendix 6 "
+            "Specify which phase to run ('1'..'6', 'appendix', 'cv' for the Appendix 6 "
             "nested cross-validation, 'overfit' for the Appendix 7 overfitting study, "
             "or 'all'). Default: 'all'."
         ),
@@ -97,6 +99,10 @@ def main() -> None:
     if args.phase in ("5", "all"):
         print("\n>>> STARTING PHASE 5: Multiclass 10-Digit MNIST (Thresh vs CMN)...")
         run_phase5_multiclass_mnist()
+
+    if args.phase in ("6", "all"):
+        print("\n>>> STARTING PHASE 6: Local Averaging (NW & k-NN) vs Harmonic Diffusion...")
+        run_phase6_local_averaging()
 
     if args.phase in ("appendix", "all"):
         print("\n>>> STARTING APPENDIX 0: Geolife Data Preparation & Kinematic Features...")
