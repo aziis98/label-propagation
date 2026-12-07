@@ -1,0 +1,127 @@
+\subsection{Nested estimate, oracle and supervised reference}
+\label{sec:tab-nested}
+\begin{center}\small
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+\textbf{Dataset} & $l$ & \textbf{nested} & \textbf{oracle} & \textbf{gap} & \textbf{1-NN} & $\Delta_{\text{1-NN}}$ \\
+\midrule
+noise 0.06 & 2 & 1.000 $\pm$ 0.000 & 1.000 & $0.000$ & 0.577 & $+0.423$ \\
+ & 4 & 1.000 $\pm$ 0.000 & 1.000 & $0.000$ & 0.685 & $+0.315$ \\
+ & 8 & 1.000 $\pm$ 0.000 & 1.000 & $0.000$ & 0.801 & $+0.199$ \\
+ & 16 & 1.000 $\pm$ 0.000 & 1.000 & $0.000$ & 0.899 & $+0.101$ \\
+ & all & 1.000 $\pm$ 0.000 & 1.000 & $0.000$ & 1.000 & $0.000$ \\
+\midrule
+noise 0.10 & 2 & 0.938 $\pm$ 0.070 & 0.953 & $+0.015$ & 0.572 & $+0.366$ \\
+ & 4 & 0.960 $\pm$ 0.075 & 0.990 & $+0.030$ & 0.672 & $+0.288$ \\
+ & 8 & 0.966 $\pm$ 0.058 & 0.993 & $+0.028$ & 0.776 & $+0.189$ \\
+ & 16 & 0.988 $\pm$ 0.027 & 0.999 & $+0.011$ & 0.874 & $+0.113$ \\
+ & all & 0.995 $\pm$ 0.006 & 1.000 & $+0.005$ & 0.997 & $-0.003$ \\
+\midrule
+noise 0.14 & 2 & 0.553 $\pm$ 0.063 & 0.664 & $+0.112$ & 0.570 & $-0.017$ \\
+ & 4 & 0.605 $\pm$ 0.105 & 0.733 & $+0.128$ & 0.658 & $-0.053$ \\
+ & 8 & 0.781 $\pm$ 0.083 & 0.846 & $+0.065$ & 0.750 & $+0.030$ \\
+ & 16 & 0.862 $\pm$ 0.063 & 0.920 & $+0.058$ & 0.831 & $+0.031$ \\
+ & all & 0.970 $\pm$ 0.013 & 0.985 & $+0.015$ & 0.957 & $+0.013$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small Balanced accuracy on the outer test fold, mean $\pm$ standard deviation over (outer folds $\times$ draws of $L$). \textbf{Gap}: oracle $-$ nested, the optimism one would grant oneself by choosing the configuration on the test set. $\Delta_{\text{1-NN}}$: nested $-$ 1-NN trained on the same $L$.
+
+\subsection{What selection is worth: hand-fixed settings, chance and budget-consistent selection}
+\label{sec:tab-fixed}
+{\setlength{\tabcolsep}{4.5pt}
+\begin{center}\small
+\begin{tabular}{@{}llrrrrrrr@{}}
+\toprule
+\textbf{Dataset} & $l$ & \textbf{nested} & \textbf{dense 0.25} & \textbf{$k$NN10 0.25} & \textbf{random} & \textbf{worst} & \textbf{$L$ only} & \textbf{$L$ only $-$ nest.} \\
+\midrule
+noise 0.06 & 2 & 1.000 & 0.759 & 1.000 & 0.963 & 0.492 & -- & -- \\
+ & 4 & 1.000 & 0.841 & 1.000 & 0.967 & 0.496 & 1.000 & $0.000$ \\
+ & 8 & 1.000 & 0.934 & 1.000 & 0.974 & 0.500 & 1.000 & $0.000$ \\
+ & 16 & 1.000 & 0.985 & 1.000 & 0.978 & 0.500 & 1.000 & $0.000$ \\
+ & all & 1.000 & 1.000 & 1.000 & 0.999 & 0.860 & -- & -- \\
+\midrule
+noise 0.10 & 2 & 0.938 & 0.595 & 0.817 & 0.738 & 0.489 & -- & -- \\
+ & 4 & 0.960 & 0.704 & 0.919 & 0.823 & 0.490 & 0.869 & $-0.091$ \\
+ & 8 & 0.966 & 0.854 & 0.988 & 0.909 & 0.500 & 0.938 & $-0.028$ \\
+ & 16 & 0.988 & 0.895 & 0.995 & 0.956 & 0.500 & 0.984 & $-0.004$ \\
+ & all & 0.995 & 0.995 & 0.995 & 0.994 & 0.778 & -- & -- \\
+\midrule
+noise 0.14 & 2 & 0.553 & 0.532 & 0.546 & 0.551 & 0.444 & -- & -- \\
+ & 4 & 0.605 & 0.618 & 0.621 & 0.604 & 0.470 & 0.564 & $-0.042$ \\
+ & 8 & 0.781 & 0.755 & 0.780 & 0.724 & 0.498 & 0.746 & $-0.034$ \\
+ & 16 & 0.862 & 0.798 & 0.890 & 0.807 & 0.500 & 0.813 & $-0.050$ \\
+ & all & 0.970 & 0.970 & 0.972 & 0.964 & 0.725 & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small All columns are computed on the \emph{same} outer folds and the \emph{same} labeled sets. \textbf{dense 0.25} and \textbf{$k$NN10 0.25}: settings fixed by hand in Phases 1--2 and 4 ($\sigma = 0.25\,\dmed$, CMN rule). \textbf{random} / \textbf{worst}: mean and minimum of the outer score over the candidates of the grid. \textbf{$L$ only}: budget-consistent selection, which only reads the $l$ labels of $L$ (\S\ref{sec:loo}); impossible at $l = 2$ and pointless when the whole fold is labeled.
+
+}
+\subsection{Selection diagnostics}
+\label{sec:tab-diag}
+{\setlength{\tabcolsep}{4.5pt}
+\begin{center}\small
+\begin{tabular}{@{}llrrrlll@{}}
+\toprule
+\textbf{Dataset} & $l$ & \textbf{tied} & \textbf{tied sel.} & \textbf{spread} & \textbf{modal config.} & \textbf{modal rule} & \textbf{edge} \\
+\midrule
+noise 0.06 & 2 & 87.6 & 100\% & 0.005 & c=0.03|dense (100\%) & cmn (100\%) & 100\% \\
+ & 4 & 88.0 & 100\% & 0.000 & c=0.03|dense (100\%) & cmn (100\%) & 100\% \\
+ & 8 & 88.1 & 100\% & 0.009 & c=0.03|dense (100\%) & cmn (100\%) & 100\% \\
+ & 16 & 88.7 & 100\% & 0.014 & c=0.03|dense (100\%) & cmn (100\%) & 100\% \\
+ & all & 94.0 & 100\% & 0.000 & c=0.03|dense (100\%) & cmn (100\%) & 100\% \\
+\midrule
+noise 0.10 & 2 & 1.7 & 40\% & 0.000 & c=0.10|knn10 (36\%) & cmn (100\%) & 4\% \\
+ & 4 & 4.0 & 64\% & 0.040 & c=0.10|dense (32\%) & cmn (92\%) & 0\% \\
+ & 8 & 7.6 & 84\% & 0.024 & c=0.10|dense (56\%) & cmn (84\%) & 8\% \\
+ & 16 & 15.9 & 92\% & 0.015 & c=0.10|dense (56\%) & cmn (76\%) & 12\% \\
+ & all & 28.2 & 100\% & 0.002 & c=0.03|dense (80\%) & cmn (100\%) & 80\% \\
+\midrule
+noise 0.14 & 2 & 1.5 & 16\% & 0.000 & c=0.15|knn15 (12\%) & cmn (64\%) & 28\% \\
+ & 4 & 1.8 & 20\% & 0.009 & c=0.05|dense (12\%) & cmn (88\%) & 28\% \\
+ & 8 & 2.0 & 44\% & 0.001 & c=0.05|dense (20\%) & cmn (100\%) & 16\% \\
+ & 16 & 1.9 & 44\% & 0.003 & c=0.50|knn10 (20\%) & cmn (100\%) & 20\% \\
+ & all & 2.4 & 40\% & 0.002 & c=0.50|dense (40\%) & cmn (80\%) & 0\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small \textbf{tied}: mean number of candidates (out of 96) tied at the top of the inner score. \textbf{tied sel.}: share of the selections where more than one candidate is at the top. \textbf{spread}: mean max $-$ min gap of the \emph{outer} score among these tied candidates, i.e. what the arbitrary tie-break can win or lose. \textbf{edge}: share of the selections where the selected $c$ is an end point of the grid.
+
+}
+\subsection{Graph geometry: weight crossing the gap between the rings}
+\label{sec:tab-cut}
+{\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{\textbf{noise 0.06}} & \multicolumn{2}{c}{\textbf{noise 0.10}} & \multicolumn{2}{c}{\textbf{noise 0.14}} \\ \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7} $c$ & dense & $k$NN10 & dense & $k$NN10 & dense & $k$NN10 \\
+\midrule
+0.03 & 0.00 & 0.00 & 0.25 & 0.25 & 3.90 & 3.90 \\
+0.05 & 0.00 & 0.00 & 0.31 & 0.31 & 4.00 & 4.00 \\
+0.10 & 0.00 & 0.00 & 0.53 & 0.52 & 4.31 & 4.25 \\
+0.15 & 0.02 & 0.00 & 1.01 & 0.70 & 5.30 & 4.62 \\
+0.25 & 1.44 & 0.00 & 4.70 & 0.92 & 10.29 & 5.04 \\
+0.35 & 8.50 & 0.00 & 12.73 & 1.01 & 17.77 & 5.19 \\
+0.50 & 22.60 & 0.00 & 25.34 & 1.07 & 28.33 & 5.26 \\
+0.70 & 34.70 & 0.00 & 36.12 & 1.10 & 37.65 & 5.30 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small Mean share (in \%) of the edge weight of a point that links it to the other ring: $\frac{1}{n}\sum_i \sum_{j:\,y_j \neq y_i} w_{ij} / \sum_j w_{ij}$. \emph{A posteriori} diagnostic: it reads the labels of all the points and takes part in no selection.
+
+}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/appendix8_circles_cv_diagnostics.pdf}
+\caption{One row per noise level. \textbf{Left}: the data. \textbf{Centre}: mean inner score (CMN) over the $(c, \text{graph})$ grid at the budget $l = 4$ of Phases 1--2; red frames: optimum (possibly tied), dotted white frame: hand-fixed setting $c = 0.25$, dense. \textbf{Right}: estimators compared on the same folds and the same labeled sets.}
+\label{fig:diagnostics}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/appendix8_circles_cv_problems.pdf}
+\caption{Diagnostics of the limitations. \textbf{Left}: tied candidates at the top of the inner loop (log scale). \textbf{Centre}: selection frequency of each factor $c$. \textbf{Right}: outer-score gap between the budget-consistent selection and the standard CV, mean $\pm$ standard deviation over folds and draws.}
+\label{fig:problems}
+\end{figure}
+

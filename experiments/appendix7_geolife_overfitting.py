@@ -1,60 +1,60 @@
 """
-Appendice 7 : quantification et prevention du surapprentissage du modele harmonique.
+Appendix 7: quantifying and preventing overfitting of the harmonic model.
 
-CE QUE FAIT CE SCRIPT (paragraphe introductif)
+WHAT THIS SCRIPT DOES (introductory paragraph)
 ----------------------------------------------
-Ce script mesure le surapprentissage du modele de minimisation d'energie harmonique
-(Zhu, Ghahramani & Lafferty, ICML 2003) sur les donnees GPS nettoyees de GeoLife
-(`data/geolife_processed.npz`), puis evalue trois moyens de le prevenir. Le point de
-depart est une particularite du modele qui rend le diagnostic habituel inoperant : la
-solution harmonique impose F(x_i) = one_hot(y_i) sur tout point annote, donc l'erreur
-d'apprentissage est **exactement nulle quels que soient les hyperparametres** ; la courbe
-« erreur d'apprentissage contre erreur de test » est plate et ne revele rien. Le script
-commence par le verifier numeriquement (diagnostic 1), puis installe cinq instruments de
-remplacement, tous evalues sur des plis de trajectoires disjointes pour que les scores de
-generalisation soient honnetes. Le diagnostic 2 trace la **courbe de capacite** : quand
-sigma diminue, le nombre effectif de graines qui influencent un point donne s'effondre de
-l vers 1, le modele degenere en plus proche voisin, sa confiance explose et sa precision
-hors echantillon chute — c'est la signature du surapprentissage, invisible cote
-apprentissage. Le diagnostic 3 quantifie le surapprentissage de la **procedure de
-selection** : en rejouant les scores externes de l'Appendice 6, il montre comment
-l'optimisme croit avec le nombre de configurations essayees, selon l'esperance du maximum
-de m estimateurs bruites. Le diagnostic 4 mesure la **sensibilite au bruit d'etiquettes**,
-qui separe nettement les modeles a forte et a faible capacite, et le diagnostic 5 la
-**stabilite** des predictions entre tirages de graines — un diagnostic qui ne consomme
-aucune etiquette de test et reste donc utilisable en situation reelle. Du cote de la
-prevention, le script evalue : la regle du **1-ecart-type** appliquee a la grille interne
-de l'Appendice 6, qui remplace l'argmax bruite par le modele le plus lisse statistiquement
-indiscernable du meilleur ; le choix de sigma par **validation sur des trajectoires de
-graines tenues a l'ecart**, compare au sigma fixe a la main et au sigma appris par
-minimisation d'entropie, dont on montre qu'il derive vers des valeurs trop petites ; et la
-**regularisation PageRank** (parametre eps du papier), dont on mesure l'effet sur l'ecart
-de generalisation. Toutes les sorties sont deterministes a graine fixee et ecrites dans
-`results/metrics/appendix7_*` et `results/figures/appendix7_*`.
+This script measures the overfitting of the harmonic energy-minimization model (Zhu,
+Ghahramani & Lafferty, ICML 2003) on the cleaned GeoLife GPS data
+(`data/geolife_processed.npz`), then evaluates three ways of preventing it. The starting
+point is a property of the model that makes the usual diagnostic useless: the harmonic
+solution imposes F(x_i) = one_hot(y_i) on every labeled point, so the training error is
+**exactly zero whatever the hyperparameters**; the "training error versus test error"
+curve is flat and reveals nothing. The script starts by checking this numerically
+(diagnostic 1), then sets up five replacement instruments, all evaluated on
+disjoint-trajectory folds so that the generalization scores are honest. Diagnostic 2
+traces the **capacity curve**: when sigma decreases, the effective number of seeds that
+influence a given point collapses from l towards 1, the model degenerates into a nearest
+neighbour, its confidence explodes and its out-of-sample accuracy drops — this is the
+signature of overfitting, invisible on the training side. Diagnostic 3 quantifies the
+overfitting of the **selection procedure**: by replaying the outer scores of Appendix 6,
+it shows how the optimism grows with the number of configurations tried, following the
+expectation of the maximum of m noisy estimators. Diagnostic 4 measures the
+**sensitivity to label noise**, which clearly separates high- and low-capacity models,
+and diagnostic 5 the **stability** of the predictions across seed draws — a diagnostic
+that consumes no test label and therefore stays usable in a real setting. On the
+prevention side, the script evaluates: the **one-standard-error** rule applied to the
+inner grid of Appendix 6, which replaces the noisy argmax by the smoothest model that is
+statistically indistinguishable from the best; the choice of sigma by **validation on
+held-out seed trajectories**, compared with the hand-fixed sigma and with the sigma
+learned by entropy minimization, which is shown to drift towards values that are too
+small; and the **PageRank regularization** (parameter eps of the paper), whose effect on
+the generalization gap is measured. All outputs are deterministic for a fixed seed and
+written to `results/metrics/appendix7_*` and `results/figures/appendix7_*`.
 
-DEPENDANCE
+DEPENDENCY
 ----------
-Les diagnostics 3 et la prevention 1 relisent `results/metrics/appendix6_geolife_cv_*.csv`.
-S'ils sont absents, ces deux blocs sont ignores avec un message ; lancer au prealable
-`python main.py --phase cv`.
+Diagnostic 3 and prevention 1 read `results/metrics/appendix6_geolife_cv_*.csv` back.
+If those files are missing, these two blocks are skipped with a message; run
+`python main.py --phase cv` first.
 
-SORTIES PRODUITES
------------------
-results/metrics/appendix7_interpolation.csv       : D1, erreur d'apprentissage nulle par construction.
-results/metrics/appendix7_capacity_curve.csv      : D2, capacite, calibration et generalisation vs sigma.
-results/metrics/appendix7_selection_optimism.csv  : D3, optimisme vs taille de grille.
-results/metrics/appendix7_label_noise.csv         : D4, sensibilite au bruit d'etiquettes.
-results/metrics/appendix7_stability.csv           : D5, desaccord entre tirages de graines.
-results/metrics/appendix7_prevention_1se.csv      : P1, regle du 1-ecart-type.
-results/metrics/appendix7_sigma_selection.csv     : P2, trois facons de choisir sigma.
-results/metrics/appendix7_pagerank_eps.csv        : P3, regularisation PageRank.
-results/metrics/appendix7_report.json             : metadonnees et synthese.
-results/figures/appendix7_geolife_overfitting.png/.pdf : figure 2 x 3 de synthese.
+OUTPUTS
+-------
+results/metrics/appendix7_interpolation.csv       : D1, zero training error by construction.
+results/metrics/appendix7_capacity_curve.csv      : D2, capacity, calibration and generalization vs sigma.
+results/metrics/appendix7_selection_optimism.csv  : D3, optimism vs grid size.
+results/metrics/appendix7_label_noise.csv         : D4, sensitivity to label noise.
+results/metrics/appendix7_stability.csv           : D5, disagreement across seed draws.
+results/metrics/appendix7_prevention_1se.csv      : P1, one-standard-error rule.
+results/metrics/appendix7_sigma_selection.csv     : P2, three ways of choosing sigma.
+results/metrics/appendix7_pagerank_eps.csv        : P3, PageRank regularization.
+results/metrics/appendix7_report.json             : metadata and summary.
+results/figures/appendix7_geolife_overfitting.png/.pdf : 2 x 3 summary figure.
 
 Usage
 -----
     uv run python experiments/appendix7_geolife_overfitting.py
     uv run python experiments/appendix7_geolife_overfitting.py --quick
+    uv run python experiments/appendix7_geolife_overfitting.py --replot
     uv run python main.py --phase overfit
 """
 
@@ -103,30 +103,30 @@ from src.overfitting import (
 METRICS = PROJECT_ROOT / "results" / "metrics"
 FIGURES = PROJECT_ROOT / "results" / "figures"
 
-# Grille de sigma (en multiples de d_med) balayee par les diagnostics. Elle descend
-# volontairement bien en dessous de la valeur 0.50 utilisee dans les Appendices 1 et 4,
-# car c'est du cote des petites echelles que le surapprentissage se manifeste.
-# La borne basse descend jusqu'a 0.02 : un balayage preliminaire a montre que l'optimum
-# de generalisation se situe vers c = 0.05 sur Geolife_bin, donc EN DEHORS de la grille
-# [0.20, 0.70] utilisee par la validation croisee de l'Appendice 6. Il faut couvrir les
-# deux regimes pour que la courbe de capacite montre ses deux branches.
+# Sigma grid (in multiples of d_med) swept by the diagnostics. It deliberately goes
+# well below the value 0.50 used in Appendices 1 and 4, because overfitting shows up
+# on the small-scale side.
+# The lower bound goes down to 0.02: a preliminary sweep showed that the
+# generalization optimum lies around c = 0.05 on Geolife_bin, i.e. OUTSIDE the grid
+# [0.20, 0.70] used by the cross-validation of Appendix 6. Both regimes must be
+# covered for the capacity curve to show its two branches.
 SIGMA_FACTORS = [0.02, 0.03, 0.05, 0.08, 0.12, 0.20, 0.30, 0.50, 0.70, 1.00, 1.50]
 SIGMA_FACTORS_QUICK = [0.03, 0.12, 0.50, 1.00]
 
-# Taux de bruit injectes dans les etiquettes de graines (diagnostic 4).
+# Noise rates injected into the seed labels (diagnostic 4).
 NOISE_RATES = [0.0, 0.10, 0.20, 0.30]
-# Valeurs du parametre de regularisation PageRank (prevention 3).
+# Values of the PageRank regularization parameter (prevention 3).
 EPS_VALUES = [0.0, 0.001, 0.01, 0.05, 0.15]
 
 
 # =============================================================================
-# Utilitaires d'ecriture
+# Writing utilities
 # =============================================================================
 def _pick_factors(available: list[float], wanted: list[float]) -> list[float]:
     """
-    Choisit, parmi les echelles disponibles, celles les plus proches des valeurs voulues,
-    sans doublon et en conservant l'ordre croissant. Evite qu'une grille reduite (mode
-    rapide) ne produise deux fois la meme echelle.
+    Pick, among the available scales, those closest to the wanted values, without
+    duplicates and keeping the increasing order. Prevents a reduced grid (quick mode)
+    from producing the same scale twice.
     """
     picked: list[float] = []
     for w in wanted:
@@ -137,7 +137,7 @@ def _pick_factors(available: list[float], wanted: list[float]) -> list[float]:
 
 
 def _save_csv(path: Path, rows: list[dict[str, Any]]) -> None:
-    """Ecrit une liste de dicts en CSV (union ordonnee des cles en entete)."""
+    """Write a list of dicts to CSV (ordered union of the keys as header)."""
     if not rows:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -164,7 +164,7 @@ def _json_default(o: Any) -> Any:
 
 
 def _read_csv(path: Path) -> list[dict[str, Any]]:
-    """Relit un CSV de l'Appendice 6 en convertissant les nombres."""
+    """Read a CSV of Appendix 6 back, converting the numbers."""
     if not path.exists():
         return []
     out: list[dict[str, Any]] = []
@@ -184,7 +184,7 @@ def _read_csv(path: Path) -> list[dict[str, Any]]:
 
 
 # =============================================================================
-# Brique commune : un solve harmonique + tous les diagnostics d'un coup
+# Common building block: one harmonic solve + all the diagnostics at once
 # =============================================================================
 def _solve_and_diagnose(
     X: np.ndarray,
@@ -199,12 +199,12 @@ def _solve_and_diagnose(
     with_energy: bool = True,
 ) -> dict[str, Any]:
     """
-    Resout le systeme harmonique et renvoie, en une passe, la generalisation et les
-    diagnostics de capacite.
+    Solve the harmonic system and return, in a single pass, the generalization and the
+    capacity diagnostics.
 
-    `y_L_override` permet d'imposer des etiquettes de graines differentes des vraies
-    (diagnostic 4 : bruitage controle) ; le scoring reste fait contre les vraies
-    etiquettes de `score_idx`.
+    `y_L_override` allows imposing seed labels different from the true ones
+    (diagnostic 4: controlled corruption); the scoring is still done against the true
+    labels of `score_idx`.
     """
     n = len(y)
     is_lab = np.zeros(n, dtype=bool)
@@ -219,7 +219,7 @@ def _solve_and_diagnose(
     F_U = solver.solve_harmonic(W, L_idx, U_idx, F_L)
     pos = np.searchsorted(U_idx, score_idx)
     if not np.array_equal(U_idx[pos], score_idx):
-        raise RuntimeError("score_idx n'est pas inclus dans U_idx.")
+        raise RuntimeError("score_idx is not included in U_idx.")
 
     y_true = y[score_idx]
     pred_thresh = solver.predict_thresh(F_U[pos], classes=classes)
@@ -232,7 +232,7 @@ def _solve_and_diagnose(
         "bal_acc_cmn": float(balanced_accuracy_score(y_true, pred_cmn)),
         "n_seedless_components": int(solver.n_seedless_components_ or 0),
     }
-    # Calibration : mesuree sur les probabilites harmoniques brutes des points scores.
+    # Calibration: measured on the raw harmonic probabilities of the scored points.
     out.update({f"calib_{k}": v for k, v in confidence_metrics(F_U[pos], y_true, classes).items()})
     if with_influence:
         out.update(influence_statistics(W, L_idx, U_idx))
@@ -241,12 +241,12 @@ def _solve_and_diagnose(
         F_full[L_idx] = F_L
         F_full[U_idx] = F_U
         out.update(dirichlet_energy(W, F_full))
-    out["_pred_cmn"] = pred_cmn  # usage interne (diagnostic 5), retire avant l'ecriture CSV
+    out["_pred_cmn"] = pred_cmn  # internal use (diagnostic 5), removed before writing the CSV
     return out
 
 
 # =============================================================================
-# SCRIPT PRINCIPAL
+# MAIN SCRIPT
 # =============================================================================
 def run_appendix7_geolife_overfitting(
     quick: bool = False,
@@ -254,17 +254,17 @@ def run_appendix7_geolife_overfitting(
     datasets: tuple[str, ...] = ("binary", "multiclass"),
 ) -> dict[str, Any]:
     """
-    Execute les cinq diagnostics de surapprentissage et les trois preventions.
+    Run the five overfitting diagnostics and the three preventions.
 
-    Les blocs lourds (bruit d'etiquettes, stabilite, apprentissage de sigma,
-    regularisation PageRank) ne portent que sur le jeu binaire Geolife_bin, pour lequel
-    le solveur expose l'entropie, le gradient et l'operateur PageRank. La courbe de
-    capacite (diagnostic 2) est en revanche calculee sur les deux jeux, afin de verifier
-    que le phenomene ne depend pas du nombre de classes.
+    The heavy blocks (label noise, stability, learning sigma, PageRank regularization)
+    only cover the binary dataset Geolife_bin, for which the solver exposes the
+    entropy, the gradient and the PageRank operator. The capacity curve (diagnostic 2)
+    is however computed on both datasets, to check that the phenomenon does not depend
+    on the number of classes.
     """
     t0 = time.perf_counter()
     print("=" * 92)
-    print("APPENDICE 7 : Quantification et prevention du surapprentissage (Geolife)")
+    print("APPENDIX 7: Quantifying and preventing overfitting (Geolife)")
     print("=" * 92)
 
     METRICS.mkdir(parents=True, exist_ok=True)
@@ -275,14 +275,14 @@ def run_appendix7_geolife_overfitting(
     budgets = [50] if quick else [10, 50]
     n_draws_stab = 4 if quick else 8
 
-    # Le mode rapide ecrit dans les MEMES fichiers que le mode complet : c'est voulu
-    # (le pipeline reste unique), mais cela ecrase les CSV de reference, et le rapport
-    # PDF serait alors compile sur une grille tronquee. On previent explicitement.
+    # Quick mode writes to the SAME files as the full mode: this is intended (the
+    # pipeline stays unique), but it overwrites the reference CSV files, and the PDF
+    # report would then be compiled on a truncated grid. An explicit warning is shown.
     if quick:
         print("\n" + "!" * 92)
-        print("  MODE RAPIDE : grille et plis reduits. Les CSV et la figure de reference")
-        print("  seront ECRASES par des resultats tronques. Relancer sans --quick avant")
-        print("  de regenerer le rapport avec docs/build_report.py.")
+        print("  QUICK MODE: reduced grid and folds. The reference CSV files and figure")
+        print("  will be OVERWRITTEN with truncated results. Rerun without --quick before")
+        print("  regenerating the report with docs/build_report.py.")
         print("!" * 92 + "\n")
 
     report: dict[str, Any] = {
@@ -309,7 +309,7 @@ def run_appendix7_geolife_overfitting(
     specs = [s for s in specs if s["key"] in datasets]
 
     # =====================================================================
-    # D1 + D2 : erreur d'apprentissage nulle, puis courbe de capacite
+    # D1 + D2: zero training error, then capacity curve
     # =====================================================================
     for spec in specs:
         name = str(spec["name"])
@@ -322,14 +322,14 @@ def run_appendix7_geolife_overfitting(
         folds = make_cv_folds(y, groups=traj, n_splits=n_folds, seed=seed)
         all_idx = np.arange(len(y))
         print(f"[{name}] n={len(y)} classes={classes.tolist()} d_med={d_med:.4f} "
-              f"plis={n_folds} (trajectoires disjointes)")
+              f"folds={n_folds} (disjoint trajectories)")
 
-        print(f"[{name}] D2 : courbe de capacite sur {len(sigma_factors)} echelles...")
+        print(f"[{name}] D2: capacity curve over {len(sigma_factors)} scales...")
         for c in sigma_factors:
             solver = HarmonicSolver(sigma=c * d_med, solver_type="cholesky")
-            W = solver.build_weight_matrix(X)  # une construction par echelle
-            # Un degre minimal nul signale un point numeriquement isole : aux tres
-            # petites echelles, exp(-d^2/sigma^2) sous-deborde et le graphe se fragmente.
+            W = solver.build_weight_matrix(X)  # one construction per scale
+            # A zero minimum degree flags a numerically isolated point: at very small
+            # scales, exp(-d^2/sigma^2) underflows and the graph fragments.
             deg_min_c = float(W.sum(axis=1).min())
             for budget in budgets:
                 acc_cells: list[dict[str, Any]] = []
@@ -341,8 +341,8 @@ def run_appendix7_geolife_overfitting(
                     res.pop("_pred_cmn", None)
                     acc_cells.append(res)
 
-                    # D1 : verification de l'interpolation exacte (une fois par pli,
-                    # au budget le plus grand, pour trois echelles representatives).
+                    # D1: check of the exact interpolation (once per fold, at the
+                    # largest budget, for three representative scales).
                     if budget == budgets[-1] and c in (sigma_factors[0], sigma_factors[len(sigma_factors) // 2], sigma_factors[-1]):
                         is_lab = np.zeros(len(y), dtype=bool); is_lab[L] = True
                         U = np.flatnonzero(~is_lab)
@@ -358,7 +358,7 @@ def run_appendix7_geolife_overfitting(
                             "test_bal_acc_cmn": res["bal_acc_cmn"],
                         })
 
-                # Agregation sur les plis : c'est la courbe que l'on trace.
+                # Aggregation over the folds: this is the curve that is plotted.
                 agg: dict[str, Any] = {
                     "dataset": name, "sigma_factor": c, "sigma": float(c * d_med),
                     "budget": budget, "n_folds": len(acc_cells), "deg_min": deg_min_c,
@@ -374,15 +374,15 @@ def run_appendix7_geolife_overfitting(
             b_last = budgets[-1]
             last = [r for r in rows_capacity if r["dataset"] == name
                     and r["sigma_factor"] == c and r["budget"] == b_last][0]
-            print(f"    c={c:4.2f} | graines eff. = {last.get('effective_seeds_median_mean', float('nan')):6.2f} "
-                  f"({100 * last.get('effective_seeds_frac_mean', float('nan')):4.1f}% de l) | "
+            print(f"    c={c:4.2f} | eff. seeds = {last.get('effective_seeds_median_mean', float('nan')):6.2f} "
+                  f"({100 * last.get('effective_seeds_frac_mean', float('nan')):4.1f}% of l) | "
                   f"conf = {last.get('calib_mean_confidence_mean', float('nan')):.3f} | "
-                  f"exces conf = {last.get('calib_overconfidence_mean', float('nan')):+.3f} | "
+                  f"excess conf = {last.get('calib_overconfidence_mean', float('nan')):+.3f} | "
                   f"ECE = {last.get('calib_ece_mean', float('nan')):.3f} | "
                   f"bal_acc = {last.get('bal_acc_cmn_mean', float('nan')):.3f}")
 
     # =====================================================================
-    # Blocs suivants : jeu binaire uniquement
+    # Following blocks: binary dataset only
     # =====================================================================
     data = load_geolife(task="binary", scenario="balanced", n_samples=2200,
                         standardize=True, seed=seed)
@@ -394,10 +394,10 @@ def run_appendix7_geolife_overfitting(
     budget_main = budgets[-1]
 
     # ---------------------------------------------------------------------
-    # D4 : sensibilite au bruit d'etiquettes
+    # D4: sensitivity to label noise
     # ---------------------------------------------------------------------
-    print("\n[Geolife_bin] D4 : sensibilite au bruit d'etiquettes de graines...")
-    # Trois regimes contrastes : capacite maximale, optimum empirique, graphe tres lisse.
+    print("\n[Geolife_bin] D4: sensitivity to seed label noise...")
+    # Three contrasting regimes: maximal capacity, empirical optimum, very smooth graph.
     noise_sigmas = _pick_factors(sigma_factors, [0.03, 0.12, 0.50])
     for c in noise_sigmas:
         solver = HarmonicSolver(sigma=c * d_med, solver_type="cholesky")
@@ -421,14 +421,14 @@ def run_appendix7_geolife_overfitting(
             })
         base = [r for r in rows_noise if r["sigma_factor"] == c and r["noise_rate"] == 0.0][0]
         worst = [r for r in rows_noise if r["sigma_factor"] == c][-1]
-        print(f"    c={c:4.2f} : {base['bal_acc_cmn_mean']:.3f} (0% bruit) -> "
-              f"{worst['bal_acc_cmn_mean']:.3f} ({100 * worst['noise_rate']:.0f}% bruit) "
-              f"| variation = {worst['bal_acc_cmn_mean'] - base['bal_acc_cmn_mean']:+.3f}")
+        print(f"    c={c:4.2f} : {base['bal_acc_cmn_mean']:.3f} (0% noise) -> "
+              f"{worst['bal_acc_cmn_mean']:.3f} ({100 * worst['noise_rate']:.0f}% noise) "
+              f"| change = {worst['bal_acc_cmn_mean'] - base['bal_acc_cmn_mean']:+.3f}")
 
     # ---------------------------------------------------------------------
-    # D5 : stabilite des predictions entre tirages de graines
+    # D5: stability of the predictions across seed draws
     # ---------------------------------------------------------------------
-    print("\n[Geolife_bin] D5 : stabilite des predictions entre tirages de graines...")
+    print("\n[Geolife_bin] D5: stability of the predictions across seed draws...")
     for c in sigma_factors:
         solver = HarmonicSolver(sigma=c * d_med, solver_type="cholesky")
         W = solver.build_weight_matrix(X)
@@ -454,33 +454,33 @@ def run_appendix7_geolife_overfitting(
             "unstable_point_frac_mean": float(np.mean(uns)),
             "acc_std_across_draws_mean": float(np.mean(acc_sd)),
         })
-        print(f"    c={c:4.2f} : desaccord moyen = {np.mean(dis):.3f} | "
-              f"points instables = {100 * np.mean(uns):5.1f}% | "
-              f"ecart-type de la precision = {np.mean(acc_sd):.3f}")
+        print(f"    c={c:4.2f} : mean disagreement = {np.mean(dis):.3f} | "
+              f"unstable points = {100 * np.mean(uns):5.1f}% | "
+              f"std of the accuracy = {np.mean(acc_sd):.3f}")
 
     # ---------------------------------------------------------------------
-    # P2 : trois facons de choisir sigma
+    # P2: three ways of choosing sigma
     # ---------------------------------------------------------------------
-    print("\n[Geolife_bin] P2 : sigma fixe vs entropie minimale vs validation sur graines...")
+    print("\n[Geolife_bin] P2: fixed sigma vs minimum entropy vs validation on seeds...")
     for k, test_idx in enumerate(folds):
         train_idx = np.setdiff1d(all_idx, test_idx)
         L = select_labeled_indices(y, train_idx, budget=budget_main,
                                    seed=seed + 31 * k + budget_main)
 
         def _test_score(sig: float) -> float:
-            """Score de test d'une echelle donnee, modele ajuste sur TOUT L."""
+            """Test score of a given scale, model fitted on ALL of L."""
             sv = HarmonicSolver(sigma=sig, solver_type="cholesky")
             Wl = sv.build_weight_matrix(X)
             return _solve_and_diagnose(X, y, Wl, L, test_idx, classes, sv,
                                        with_influence=False, with_energy=False)["bal_acc_cmn"]
 
-        # (a) sigma fixe a 0.50 * d_med, comme dans l'Appendice 1.
+        # (a) sigma fixed at 0.50 * d_med, as in Appendix 1.
         sig_fixed = 0.50 * d_med
         acc_fixed = _test_score(sig_fixed)
 
-        # (b) sigma appris par minimisation de l'entropie PageRank-lissee (Appendice 3).
-        #     L'objectif n'utilise aucune etiquette de test, mais rien ne garantit que son
-        #     minimum corresponde a la meilleure generalisation : c'est ce que l'on teste.
+        # (b) sigma learned by minimizing the PageRank-smoothed entropy (Appendix 3).
+        #     The objective uses no test label, but nothing guarantees that its minimum
+        #     matches the best generalization: this is what is tested.
         y_lab = np.full(len(y), -1, dtype=np.int64)
         y_lab[L] = y[L]
         sv_opt = HarmonicSolver(sigma=sig_fixed, solver_type="lu")
@@ -491,9 +491,9 @@ def run_appendix7_geolife_overfitting(
         sig_entropy = float(np.asarray(opt["sigma_opt"]).ravel()[0])
         acc_entropy = _test_score(sig_entropy)
 
-        # (c) sigma choisi sur des TRAJECTOIRES de graines tenues a l'ecart.
-        #     Les graines de validation sortent de L : elles deviennent non annotees pour
-        #     le modele, mais on connait leurs etiquettes et on peut donc les scorer.
+        # (c) sigma chosen on held-out seed TRAJECTORIES.
+        #     The validation seeds leave L: they become unlabeled for the model, but
+        #     their labels are known, so they can be scored.
         L_fit, L_val = split_seeds_by_group(y, L, traj, classes, val_fraction=0.34,
                                             seed=seed + k)
         sig_val, best_val = sig_fixed, -np.inf
@@ -519,14 +519,14 @@ def run_appendix7_geolife_overfitting(
             "sigma_heldout": float(sig_val), "factor_heldout": float(sig_val / d_med),
             "bal_acc_heldout": acc_val, "val_score_heldout": float(best_val),
         })
-        print(f"    pli {k} : fixe c=0.50 -> {acc_fixed:.3f} | "
-              f"entropie c={sig_entropy / d_med:.3f} -> {acc_entropy:.3f} | "
-              f"graines tenues a l'ecart c={sig_val / d_med:.3f} -> {acc_val:.3f}")
+        print(f"    fold {k} : fixed c=0.50 -> {acc_fixed:.3f} | "
+              f"entropy c={sig_entropy / d_med:.3f} -> {acc_entropy:.3f} | "
+              f"held-out seeds c={sig_val / d_med:.3f} -> {acc_val:.3f}")
 
     # ---------------------------------------------------------------------
-    # P3 : regularisation PageRank (parametre eps du papier)
+    # P3: PageRank regularization (parameter eps of the paper)
     # ---------------------------------------------------------------------
-    print("\n[Geolife_bin] P3 : regularisation PageRank (eps)...")
+    print("\n[Geolife_bin] P3: PageRank regularization (eps)...")
     eps_sigmas = _pick_factors(sigma_factors, [0.03, 0.12, 0.50])
     for c in eps_sigmas:
         solver = HarmonicSolver(sigma=c * d_med, solver_type="lu")
@@ -541,7 +541,7 @@ def run_appendix7_geolife_overfitting(
                 U = np.flatnonzero(~is_lab)
                 f_l = (y[L] == classes[1]).astype(np.float64)
                 f_u, *_ = solver.solve_pagerank_harmonic(W, L, U, f_l, eps=eps)
-                # Decision CMN binaire, calibree par les priors estimes sur L.
+                # Binary CMN decision, calibrated by the priors estimated on L.
                 q = (float(np.sum(f_l)) + 1.0) / (float(len(L)) + 2.0)
                 f_tilde = solver.cmn_probabilities_binary(f_u, q)
                 pos = np.searchsorted(U, test_idx)
@@ -556,16 +556,16 @@ def run_appendix7_geolife_overfitting(
         best = max([r for r in rows_eps if r["sigma_factor"] == c], key=lambda r: r["bal_acc_mean"])
         base = [r for r in rows_eps if r["sigma_factor"] == c and r["eps"] == 0.0][0]
         print(f"    c={c:4.2f} : eps=0 -> {base['bal_acc_mean']:.3f} | "
-              f"meilleur eps={best['eps']:g} -> {best['bal_acc_mean']:.3f} "
+              f"best eps={best['eps']:g} -> {best['bal_acc_mean']:.3f} "
               f"(gain {best['bal_acc_mean'] - base['bal_acc_mean']:+.3f})")
 
     # =====================================================================
-    # D3 et P1 : relecture des resultats de l'Appendice 6
+    # D3 and P1: reading back the results of Appendix 6
     # =====================================================================
     rows_optimism, rows_1se = _appendix6_blocks(seed=seed)
 
     # =====================================================================
-    # Ecriture des artefacts
+    # Writing the artifacts
     # =====================================================================
     print("\n" + "-" * 92)
     outputs = {
@@ -581,9 +581,9 @@ def run_appendix7_geolife_overfitting(
     for fname, rows in outputs.items():
         if rows:
             _save_csv(METRICS / fname, rows)
-            print(f"  [OK] {METRICS / fname} ({len(rows)} lignes)")
+            print(f"  [OK] {METRICS / fname} ({len(rows)} rows)")
         else:
-            print(f"  [--] {fname} : aucun resultat (bloc ignore)")
+            print(f"  [--] {fname}: no result (block skipped)")
 
     report["elapsed_sec"] = float(time.perf_counter() - t0)
     report["n_rows"] = {k: len(v) for k, v in outputs.items()}
@@ -594,21 +594,21 @@ def run_appendix7_geolife_overfitting(
     _plot_overfitting(rows_capacity, rows_optimism, rows_noise, rows_stab,
                       rows_sigma_sel, rows_eps, FIGURES)
 
-    print(f"\n[OK] Appendice 7 termine en {time.perf_counter() - t0:.1f}s.")
+    print(f"\n[OK] Appendix 7 finished in {time.perf_counter() - t0:.1f}s.")
     return {**outputs, "report": report}
 
 
 def _appendix6_blocks(seed: int = 42) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """
-    D3 (optimisme de selection) et P1 (regle du 1-ecart-type), a partir des CSV de
-    l'Appendice 6 : ces deux blocs sont de la comptabilite pure sur des scores deja
-    calcules, ils ne relancent aucun solve.
+    D3 (selection optimism) and P1 (one-standard-error rule), from the CSV files of
+    Appendix 6: these two blocks are pure bookkeeping on scores already computed, they
+    do not rerun any solve.
     """
     outer = _read_csv(METRICS / "appendix6_geolife_cv_outer_grid.csv")
     inner = _read_csv(METRICS / "appendix6_geolife_cv_inner_grid.csv")
     if not outer or not inner:
-        print("\n[INFO] CSV de l'Appendice 6 absents : D3 et P1 ignores "
-              "(lancer d'abord 'python main.py --phase cv').")
+        print("\n[INFO] Appendix 6 CSV files missing: D3 and P1 skipped "
+              "(run 'python main.py --phase cv' first).")
         return [], []
 
     rows_opt: list[dict[str, Any]] = []
@@ -619,11 +619,11 @@ def _appendix6_blocks(seed: int = 42) -> tuple[list[dict[str, Any]], list[dict[s
         o_ds = [r for r in outer if r["dataset"] == ds]
         budgets = sorted({r["budget"] for r in o_ds}, key=lambda b: b if b > 0 else 1e9)
 
-        # ---- D3 : optimisme en fonction du nombre de configurations essayees -----
+        # ---- D3: optimism as a function of the number of configurations tried -----
         for b in budgets:
-            # Score externe moyen de chaque configuration (moyenne sur plis et tirages),
-            # pour la meilleure des deux regles de decision : c'est ce que l'on
-            # rapporterait en balayant la grille et en gardant le maximum.
+            # Mean outer score of each configuration (mean over folds and draws), for
+            # the better of the two decision rules: this is what one would report by
+            # sweeping the grid and keeping the maximum.
             per_cfg: dict[str, list[float]] = {}
             for r in o_ds:
                 if r["budget"] != b:
@@ -636,13 +636,13 @@ def _appendix6_blocks(seed: int = 42) -> tuple[list[dict[str, Any]], list[dict[s
             for row in selection_optimism_curve(scores, [s for s in sizes if s <= n_cfg], seed=seed):
                 rows_opt.append({"dataset": ds, "budget": b, "n_configs_available": n_cfg, **row})
 
-        # ---- P1 : regle du 1-ecart-type contre argmax ---------------------------
+        # ---- P1: one-standard-error rule versus argmax ----------------------------
         i_ds = [r for r in inner if r["dataset"] == ds]
         o_index = {(str(r["config"]), r["outer_fold"], r["budget"], r["draw"]): r for r in o_ds}
         for b in budgets:
             keys = sorted({(r["outer_fold"], r["draw"]) for r in i_ds if r["budget"] == b})
             for (k_out, draw) in keys:
-                # Score interne moyen et ecart-type de chaque (config, regle).
+                # Mean inner score and standard deviation of each (config, rule).
                 cands: list[dict[str, Any]] = []
                 buckets: dict[tuple[str, str], list[float]] = {}
                 meta: dict[str, dict[str, Any]] = {}
@@ -691,8 +691,8 @@ def _appendix6_blocks(seed: int = 42) -> tuple[list[dict[str, Any]], list[dict[s
             sd_a = float(np.nanstd([r["argmax_outer"] for r in sub]))
             sd_s = float(np.nanstd([r["onese_outer"] for r in sub]))
             same = 100.0 * float(np.mean([r["same_choice"] for r in sub]))
-            print(f"\n[{ds}] P1 regle du 1-ecart-type : argmax = {a:.4f} (ecart-type {sd_a:.4f}) | "
-                  f"1-SE = {s:.4f} (ecart-type {sd_s:.4f}) | choix identique dans {same:.0f}% des cas")
+            print(f"\n[{ds}] P1 one-standard-error rule: argmax = {a:.4f} (std {sd_a:.4f}) | "
+                  f"1-SE = {s:.4f} (std {sd_s:.4f}) | same choice in {same:.0f}% of cases")
     return rows_opt, rows_1se
 
 
@@ -706,17 +706,17 @@ def _plot_overfitting(
     figures_dir: Path,
 ) -> None:
     """
-    Figure 2 x 3 de synthese.
+    2 x 3 summary figure.
 
-    (1) Capacite contre generalisation : nombre effectif de graines et precision de test
-        en fonction de sigma. (2) Calibration : confiance moyenne contre precision.
-        (3) Optimisme de selection en fonction de la taille de la grille.
-        (4) Sensibilite au bruit d'etiquettes. (5) Stabilite entre tirages de graines.
-        (6) Effet des trois preventions.
+    (1) Capacity versus generalization: effective number of seeds and test accuracy as
+        a function of sigma. (2) Calibration: mean confidence versus accuracy.
+        (3) Selection optimism as a function of the grid size.
+        (4) Sensitivity to label noise. (5) Stability across seed draws.
+        (6) Effect of the three preventions.
     """
     fig, axes = plt.subplots(2, 3, figsize=(17.0, 9.6))
 
-    # ---- (1) capacite vs generalisation ---------------------------------
+    # ---- (1) capacity vs generalization ---------------------------------
     ax = axes[0][0]
     ds_main = "Geolife_bin"
     sub = sorted([r for r in capacity if r["dataset"] == ds_main
@@ -726,10 +726,10 @@ def _plot_overfitting(
         xs = [r["sigma_factor"] for r in sub]
         ax.plot(xs, [r.get("effective_seeds_frac_mean", np.nan) for r in sub],
                 marker="o", color="#d62728", lw=2.0,
-                label="Graines effectives / $l$ (capacite)")
+                label="Effective seeds / $l$ (capacity)")
         ax.set_xscale("log")
-        ax.set_xlabel(r"Facteur $c$ ($\sigma = c \cdot d_{med}$), echelle log", fontsize=10)
-        ax.set_ylabel("Fraction des graines reellement influentes", color="#d62728", fontsize=10)
+        ax.set_xlabel(r"Factor $c$ ($\sigma = c \cdot d_{med}$), log scale", fontsize=10)
+        ax.set_ylabel("Fraction of truly influential seeds", color="#d62728", fontsize=10)
         ax.tick_params(axis="y", labelcolor="#d62728")
         ax.set_ylim(0, 1.05)
         ax2 = ax.twinx()
@@ -737,25 +737,25 @@ def _plot_overfitting(
                      yerr=[r["bal_acc_cmn_std"] for r in sub],
                      marker="s", color="#1f77b4", lw=2.0, capsize=3,
                      label="Balanced accuracy (test)")
-        ax2.set_ylabel("Balanced accuracy hors echantillon", color="#1f77b4", fontsize=10)
+        ax2.set_ylabel("Out-of-sample balanced accuracy", color="#1f77b4", fontsize=10)
         ax2.tick_params(axis="y", labelcolor="#1f77b4")
-        # A tres petite echelle le graphe se fragmente : une part importante des points
-        # ne recoit aucune influence et c'est CMN, non le modele, qui tranche. On grise
-        # cette zone pour qu'on ne lise pas son score comme une performance du modele.
+        # At a very small scale the graph fragments: a large share of the points
+        # receives no influence and it is CMN, not the model, that decides. This zone
+        # is greyed out so that its score is not read as a performance of the model.
         frag = [r for r in sub if (r.get("calib_degenerate_frac_mean") or 0.0) > 0.05]
         if frag:
             x_frag = max(r["sigma_factor"] for r in frag)
             ax.axvspan(min(xs) / 1.15, x_frag * 1.12, color="gray", alpha=0.13, zorder=0)
-            ax.annotate("graphe fragmente\n(points sans graine)",
+            ax.annotate("fragmented graph\n(seedless points)",
                         xy=(min(xs) * 1.05, 0.52), fontsize=7.5, color="#555555",
                         style="italic")
         clean = [r for r in sub if (r.get("calib_degenerate_frac_mean") or 0.0) <= 0.05]
         best = max(clean or sub, key=lambda r: r["bal_acc_cmn_mean"])
         ax2.axvline(best["sigma_factor"], color="gray", ls="--", lw=1.2)
-        ax2.annotate(f"optimum exploitable\n$c={best['sigma_factor']:.2f}$",
+        ax2.annotate(f"usable optimum\n$c={best['sigma_factor']:.2f}$",
                      xy=(best["sigma_factor"], best["bal_acc_cmn_mean"]),
                      xytext=(6, -30), textcoords="offset points", fontsize=8.5, color="gray")
-        ax.set_title(f"{ds_main}\nSURAPPRENTISSAGE a gauche, SOUS-APPRENTISSAGE a droite",
+        ax.set_title(f"{ds_main}\nOVERFITTING on the left, UNDERFITTING on the right",
                      fontsize=10.5, fontweight="bold")
         h1, l1 = ax.get_legend_handles_labels()
         h2, l2 = ax2.get_legend_handles_labels()
@@ -767,23 +767,23 @@ def _plot_overfitting(
     if sub:
         xs = [r["sigma_factor"] for r in sub]
         ax.plot(xs, [r["calib_mean_confidence_mean"] for r in sub], marker="o",
-                color="#ff7f0e", lw=2.0, label="Confiance moyenne annoncee")
+                color="#ff7f0e", lw=2.0, label="Mean stated confidence")
         ax.plot(xs, [r["calib_accuracy_mean"] for r in sub], marker="s",
-                color="#2ca02c", lw=2.0, label="Precision reelle")
+                color="#2ca02c", lw=2.0, label="Actual accuracy")
         ax.fill_between(xs, [r["calib_accuracy_mean"] for r in sub],
                         [r["calib_mean_confidence_mean"] for r in sub],
-                        color="#ff7f0e", alpha=0.18, label="Exces de confiance")
+                        color="#ff7f0e", alpha=0.18, label="Excess confidence")
         ax.plot(xs, [r["calib_ece_mean"] for r in sub], marker="^", ls=":",
-                color="#8c564b", lw=1.6, label="ECE (erreur de calibration)")
+                color="#8c564b", lw=1.6, label="ECE (calibration error)")
         ax.set_xscale("log")
-        ax.set_xlabel(r"Facteur $c$, echelle log", fontsize=10)
-        ax.set_ylabel("Probabilite", fontsize=10)
-        ax.set_title(f"{ds_main}\nLe modele qui surapprend est sur-confiant",
+        ax.set_xlabel(r"Factor $c$, log scale", fontsize=10)
+        ax.set_ylabel("Probability", fontsize=10)
+        ax.set_title(f"{ds_main}\nThe overfitting model is overconfident",
                      fontsize=10.5, fontweight="bold")
         ax.legend(fontsize=8.0, loc="upper right")
     ax.grid(True, alpha=0.3)
 
-    # ---- (3) optimisme de selection --------------------------------------
+    # ---- (3) selection optimism ------------------------------------------
     ax = axes[0][2]
     if optimism:
         for ds in sorted({str(r["dataset"]) for r in optimism}):
@@ -791,48 +791,48 @@ def _plot_overfitting(
                             key=lambda x: x if x > 0 else 1e9):
                 s = sorted([r for r in optimism if r["dataset"] == ds and r["budget"] == b],
                            key=lambda r: r["grid_size"])
-                lab = f"{ds}, $l$={'tous' if b < 0 else int(b)}"
+                lab = f"{ds}, $l$={'all' if b < 0 else int(b)}"
                 ax.plot([r["grid_size"] for r in s], [r["optimism"] for r in s],
                         marker="o", lw=1.5, ms=4, label=lab)
-        ax.set_xlabel("Nombre de configurations essayees", fontsize=10)
-        ax.set_ylabel("Optimisme de selection (balanced accuracy)", fontsize=10)
-        ax.set_title("Surapprentissage de la PROCEDURE\n"
-                     "$\\mathbb{E}[\\max_m]$ croit avec la taille de la grille",
+        ax.set_xlabel("Number of configurations tried", fontsize=10)
+        ax.set_ylabel("Selection optimism (balanced accuracy)", fontsize=10)
+        ax.set_title("Overfitting of the PROCEDURE\n"
+                     "$\\mathbb{E}[\\max_m]$ grows with the grid size",
                      fontsize=10.5, fontweight="bold")
         ax.legend(fontsize=7.0, loc="lower right", ncol=1)
     else:
-        ax.text(0.5, 0.5, "Appendice 6 requis", ha="center", va="center", fontsize=11)
+        ax.text(0.5, 0.5, "Appendix 6 required", ha="center", va="center", fontsize=11)
     ax.grid(True, alpha=0.3)
 
-    # ---- (4) bruit d'etiquettes ------------------------------------------
+    # ---- (4) label noise -------------------------------------------------
     ax = axes[1][0]
     for c in sorted({r["sigma_factor"] for r in noise}):
         s = sorted([r for r in noise if r["sigma_factor"] == c], key=lambda r: r["noise_rate"])
         ax.errorbar([100 * r["noise_rate"] for r in s], [r["bal_acc_cmn_mean"] for r in s],
                     yerr=[r["bal_acc_cmn_std"] for r in s], marker="o", capsize=3,
                     lw=1.8, label=f"$c={c:.2f}$")
-    ax.set_xlabel("Etiquettes de graines corrompues (%)", fontsize=10)
+    ax.set_xlabel("Corrupted seed labels (%)", fontsize=10)
     ax.set_ylabel("Balanced accuracy (test)", fontsize=10)
-    ax.set_title("Sensibilite au bruit d'etiquettes\n(la pente mesure la portee d'une graine fausse)",
+    ax.set_title("Sensitivity to label noise\n(the slope measures the reach of a wrong seed)",
                  fontsize=10.5, fontweight="bold")
     ax.legend(fontsize=8.5)
     ax.grid(True, alpha=0.3)
 
-    # ---- (5) stabilite ----------------------------------------------------
+    # ---- (5) stability ----------------------------------------------------
     ax = axes[1][1]
     s = sorted(stability, key=lambda r: r["sigma_factor"])
     if s:
         ax.plot([r["sigma_factor"] for r in s], [r["disagreement_mean"] for r in s],
-                marker="o", color="#9467bd", lw=2.0, label="Desaccord entre tirages")
+                marker="o", color="#9467bd", lw=2.0, label="Disagreement across draws")
         ax.plot([r["sigma_factor"] for r in s], [r["unstable_point_frac_mean"] for r in s],
-                marker="s", ls="--", color="#e377c2", lw=1.8, label="Points jamais stables")
+                marker="s", ls="--", color="#e377c2", lw=1.8, label="Never-stable points")
         ax.plot([r["sigma_factor"] for r in s], [r["acc_std_across_draws_mean"] for r in s],
-                marker="^", ls=":", color="#7f7f7f", lw=1.6, label="Ecart-type de la precision")
+                marker="^", ls=":", color="#7f7f7f", lw=1.6, label="Std of the accuracy")
         ax.set_xscale("log")
-        ax.set_xlabel(r"Facteur $c$, echelle log", fontsize=10)
-        ax.set_ylabel("Proportion", fontsize=10)
-        ax.set_title("Variance du modele : stabilite entre tirages de graines\n"
-                     "(diagnostic sans aucune etiquette de test)",
+        ax.set_xlabel(r"Factor $c$, log scale", fontsize=10)
+        ax.set_ylabel("Fraction", fontsize=10)
+        ax.set_title("Model variance: stability across seed draws\n"
+                     "(diagnostic without any test label)",
                      fontsize=10.5, fontweight="bold")
         ax.legend(fontsize=8.0)
     ax.grid(True, alpha=0.3)
@@ -840,11 +840,11 @@ def _plot_overfitting(
     # ---- (6) preventions --------------------------------------------------
     ax = axes[1][2]
     labels, values, errs, colors = [], [], [], []
-    c_small = None  # echelle utilisee pour le volet PageRank, si ce volet existe
+    c_small = None  # scale used for the PageRank panel, if that panel exists
     if sigma_sel:
-        for key, lab, col in (("fixed", "$\\sigma$ fixe\n$c=0.50$", "#7f7f7f"),
-                              ("entropy", "$\\sigma$ par\nentropie", "#d62728"),
-                              ("heldout", "$\\sigma$ valide\nsur graines", "#2ca02c")):
+        for key, lab, col in (("fixed", "fixed $\\sigma$\n$c=0.50$", "#7f7f7f"),
+                              ("entropy", "$\\sigma$ by\nentropy", "#d62728"),
+                              ("heldout", "$\\sigma$ validated\non seeds", "#2ca02c")):
             v = [r[f"bal_acc_{key}"] for r in sigma_sel]
             labels.append(lab); values.append(float(np.mean(v))); errs.append(float(np.std(v)))
             colors.append(col)
@@ -869,11 +869,11 @@ def _plot_overfitting(
         ax.set_ylabel("Balanced accuracy (test)", fontsize=10)
         ax.set_ylim(0.0, min(1.05, (max(values) + max(errs)) * 1.32))
         ax.axhline(0.5, color="gray", ls="--", lw=1.0)
-        titre = ("Effet des preventions" if c_small is None
-                 else f"Effet des preventions (PageRank a $c={c_small:.2f}$)")
-        ax.set_title(titre + "\n(plis de trajectoires disjointes)",
+        titre = ("Effect of the preventions" if c_small is None
+                 else f"Effect of the preventions (PageRank at $c={c_small:.2f}$)")
+        ax.set_title(titre + "\n(disjoint-trajectory folds)",
                      fontsize=10.5, fontweight="bold")
-        # L'etiquette se place au-dessus de la moustache, sinon elle la chevauche.
+        # The label goes above the whisker, otherwise it overlaps it.
         for x, v, e in zip(xs, values, errs):
             ax.text(x, v + e + 0.018, f"{v:.3f}", ha="center", fontsize=8.0)
     ax.grid(True, axis="y", alpha=0.3)
@@ -890,21 +890,20 @@ def _plot_overfitting(
 
 def _replot_from_csv() -> None:
     """
-    Redessine la figure de synthese a partir des CSV deja ecrits, sans relancer le
-    moindre solve. Utile quand seul l'habillage d'un panneau change : l'experience
-    complete coute environ cinq minutes, la figure quelques dixiemes de seconde.
+    Redraw the summary figure from the CSV files already written, without rerunning
+    a single solve. Useful when only the styling of a panel changes: the full
+    experiment costs about five minutes, the figure a few tenths of a second.
 
-    Les CSV ne contiennent que du texte : on reconvertit en flottant tout champ qui
-    s'y prete, car les routines de trace indexent certaines colonnes sans passer par
-    float(). Les colonnes reellement textuelles (nom de jeu, nom de regle) sont
-    laissees telles quelles.
+    The CSV files only contain text: every field that allows it is converted back to
+    float, because the plotting routines index some columns without going through
+    float(). The truly textual columns (dataset name, rule name) are left as they are.
     """
     import csv as _csv
 
     def _load(name: str) -> list[dict[str, Any]]:
         path = METRICS / name
         if not path.exists():
-            print(f"  [!] absent, ignore : {path.name}")
+            print(f"  [!] missing, skipped: {path.name}")
             return []
         with open(path, newline="", encoding="utf-8") as fh:
             rows = list(_csv.DictReader(fh))
@@ -915,7 +914,7 @@ def _replot_from_csv() -> None:
                 try:
                     row[key] = float(val)
                 except ValueError:
-                    pass  # colonne textuelle : on la garde telle quelle
+                    pass  # textual column: kept as is
         return rows
 
     _plot_overfitting(
@@ -931,14 +930,14 @@ def _replot_from_csv() -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Appendice 7 : quantification et prevention du surapprentissage."
+        description="Appendix 7: quantifying and preventing overfitting."
     )
-    parser.add_argument("--quick", action="store_true", help="Grille et plis reduits.")
-    parser.add_argument("--seed", type=int, default=42, help="Graine globale.")
+    parser.add_argument("--quick", action="store_true", help="Reduced grid and folds.")
+    parser.add_argument("--seed", type=int, default=42, help="Global seed.")
     parser.add_argument("--datasets", type=str, default="binary,multiclass",
-                        help="Jeux pour la courbe de capacite : binary,multiclass.")
+                        help="Datasets for the capacity curve: binary,multiclass.")
     parser.add_argument("--replot", action="store_true",
-                        help="Redessine la figure depuis les CSV existants, sans recalcul.")
+                        help="Redraw the figure from the existing CSV files, without recomputing.")
     args = parser.parse_args()
     if args.replot:
         _replot_from_csv()

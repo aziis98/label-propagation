@@ -1,57 +1,53 @@
 """
-Validation croisee (cross-validation) anti-fuite pour l'apprentissage semi-supervise harmonique.
+Leakage-free cross-validation for harmonic semi-supervised learning.
 
-CE QUE FAIT CE MODULE (paragraphe introductif)
+WHAT THIS MODULE DOES (introductory paragraph)
 ----------------------------------------------
-Ce module implemente un protocole complet de validation croisee *imbriquee* (nested
-cross-validation) pour le modele de minimisation d'energie harmonique de Zhu,
-Ghahramani & Lafferty (ICML 2003) tel qu'il est implemente dans `src/harmonic_solver.py`.
-Le probleme a resoudre est le suivant : le modele harmonique est **transductif** (il
-resout un systeme lineaire sur TOUT le graphe des n points, labellises L et non
-labellises U a la fois) et il possede des hyperparametres sensibles — l'echelle sigma du
-noyau RBF, le degre k du graphe k-NN, et la regle de decision (seuil brut 'thresh' contre
-Class Mass Normalization 'cmn'). Jusqu'ici, dans ce depot, ces hyperparametres etaient
-fixes *a priori* (sigma = c * d_med avec c choisi a la main) ou balayes puis compares
-directement sur les labels de test, ce qui surestime la performance reelle. Ce module
-corrige ce point en trois temps. (1) Il construit des plis (folds) qui respectent la
-structure de dependance des donnees GPS : deux points consecutifs d'une meme trajectoire
-sont quasi identiques, donc un decoupage point-par-point melangerait la meme trajectoire
-entre apprentissage et test et produirait une precision artificiellement elevee ; on
-decoupe donc par **groupes disjoints** (trajectoire, ou meme utilisateur) via
-`StratifiedGroupKFold`, le decoupage point-par-point n'etant conserve que comme temoin
-pour *mesurer* cette fuite. (2) Pour chaque pli externe, les hyperparametres sont choisis
-par une validation croisee **interne** qui n'utilise que les labels du sous-ensemble
-d'apprentissage ; le pli externe, jamais vu pendant la selection, sert uniquement a
-estimer la performance. Les labels des points de test ne sont utilises qu'au moment du
-calcul de la metrique finale : les points de test restent dans le graphe comme points non
-labellises (c'est exactement le cadre transductif), et d_med comme les poids W ne
-dependent que de X, donc aucune information de label ne fuit par la construction du
-graphe. (3) Comme le regime d'interet de la methode est celui ou l'on dispose de tres peu
-de labels, le protocole est repete pour plusieurs budgets d'annotation l (par exemple
-l = 10, l = 50, puis « tous les points d'apprentissage »), avec plusieurs tirages
-aleatoires du sous-ensemble annote pour mesurer la variance due a ce tirage. Le module
-renvoie, en plus de l'estimation imbriquee non biaisee, (a) la surface de score interne
-complete (utile pour voir ou se situe l'optimum en sigma et en k), (b) une borne
-« oracle » obtenue en selectionnant l'hyperparametre directement sur le pli de test, qui
-quantifie l'optimisme de la selection, et (c) une reference supervisee 1-NN entrainee sur
-les memes ensembles annotes. Toutes les fonctions sont deterministes a graine fixee et
-sans effet de bord : l'orchestration, les fichiers CSV/JSON et les figures sont produits
-par `experiments/appendix6_geolife_cv.py`.
+This module implements a complete *nested* cross-validation protocol for the harmonic
+energy-minimization model of Zhu, Ghahramani & Lafferty (ICML 2003) as implemented in
+`src/harmonic_solver.py`. The problem is the following: the harmonic model is
+**transductive** (it solves a linear system on the WHOLE graph of the n points, labeled L
+and unlabeled U together) and it has sensitive hyperparameters — the scale sigma of the
+RBF kernel, the degree k of the k-NN graph, and the decision rule (raw threshold 'thresh'
+versus Class Mass Normalization 'cmn'). Until now, in this repository, these
+hyperparameters were fixed *a priori* (sigma = c * d_med with c chosen by hand) or swept
+and then compared directly on the test labels, which overestimates the real performance.
+This module fixes that in three steps. (1) It builds folds that respect the dependence
+structure of GPS data: two consecutive points of the same trajectory are almost
+identical, so a point-wise split would mix the same trajectory between training and test
+and produce an artificially high accuracy; the split is therefore made by **disjoint
+groups** (trajectory, or even user) via `StratifiedGroupKFold`, the point-wise split being
+kept only as a control to *measure* that leakage. (2) For each outer fold, the
+hyperparameters are chosen by an **inner** cross-validation that only uses the labels of
+the training subset; the outer fold, never seen during selection, is used only to
+estimate performance. The labels of the test points are used only when computing the
+final metric: the test points stay in the graph as unlabeled points (this is exactly the
+transductive setting), and both d_med and the weights W depend only on X, so no label
+information leaks through the graph construction. (3) Since the regime of interest for
+the method is the one with very few labels, the protocol is repeated for several labeling
+budgets l (for example l = 10, l = 50, then "all training points"), with several random
+draws of the labeled subset to measure the variance due to that draw. On top of the
+unbiased nested estimate, the module returns (a) the complete inner score surface (useful
+to see where the optimum lies in sigma and in k), (b) an "oracle" bound obtained by
+selecting the hyperparameter directly on the test fold, which quantifies the optimism of
+the selection, and (c) a supervised 1-NN reference trained on the same labeled sets. All
+functions are deterministic for a fixed seed and free of side effects: the orchestration,
+the CSV/JSON files and the figures are produced by `experiments/appendix6_geolife_cv.py`.
 
-ORGANISATION DU FICHIER
------------------------
-1. `GraphConfig`            : un point de la grille d'hyperparametres (sigma_factor, k, rule implicite).
-2. `make_cv_folds`          : plis de validation croisee, par groupes disjoints ou point-par-point.
-3. `describe_folds`         : audit de composition des plis (classes, groupes, tailles).
-4. `select_labeled_indices` : tirage de l'ensemble annote L a l'interieur d'un pli d'apprentissage.
-5. `fold_metrics`           : metriques d'un pli (accuracy, balanced accuracy, macro-F1, rappels).
-6. `evaluate_harmonic_fold` : un solve harmonique + evaluation des deux regles de decision.
-7. `one_nn_fold`            : reference supervisee 1-NN sur le meme pli.
-8. `nested_cross_validate`  : la boucle imbriquee complete (coeur du module).
-9. `cross_validate_fixed`   : CV simple (non imbriquee) a hyperparametres fixes, pour comparer les protocoles.
+FILE LAYOUT
+-----------
+1. `GraphConfig`            : one point of the hyperparameter grid (sigma_factor, k, implicit rule).
+2. `make_cv_folds`          : cross-validation folds, by disjoint groups or point-wise.
+3. `describe_folds`         : audit of the fold composition (classes, groups, sizes).
+4. `select_labeled_indices` : draw of the labeled set L inside a training fold.
+5. `fold_metrics`           : metrics of a fold (accuracy, balanced accuracy, macro-F1, recalls).
+6. `evaluate_harmonic_fold` : one harmonic solve + evaluation of both decision rules.
+7. `one_nn_fold`            : supervised 1-NN reference on the same fold.
+8. `nested_cross_validate`  : the complete nested loop (core of the module).
+9. `cross_validate_fixed`   : plain (non-nested) CV with fixed hyperparameters, to compare protocols.
 
-Reference : X. Zhu, Z. Ghahramani, J. Lafferty, "Semi-Supervised Learning Using Gaussian
-Fields and Harmonic Functions", ICML 2003 (voir `docs/PAPER.pdf`).
+Reference: X. Zhu, Z. Ghahramani, J. Lafferty, "Semi-Supervised Learning Using Gaussian
+Fields and Harmonic Functions", ICML 2003 (see `docs/PAPER.pdf`).
 """
 
 from __future__ import annotations
@@ -73,35 +69,35 @@ from sklearn.neighbors import KNeighborsClassifier
 
 from src.harmonic_solver import HarmonicSolver
 
-# Metriques disponibles comme critere de selection dans la boucle interne.
+# Metrics available as the selection criterion of the inner loop.
 METRIC_KEYS = ("acc", "bal_acc", "macro_f1")
 
-# Les deux regles de decision du papier : seuil brut (argmax de F_U) et
-# Class Mass Normalization (re-ponderation par les priors estimes sur L).
+# The two decision rules of the paper: raw threshold (argmax of F_U) and
+# Class Mass Normalization (reweighting by the priors estimated on L).
 DECISION_RULES = ("thresh", "cmn")
 
 
 # =============================================================================
-# 1. GRILLE D'HYPERPARAMETRES
+# 1. HYPERPARAMETER GRID
 # =============================================================================
 @dataclass(frozen=True)
 class GraphConfig:
     """
-    Un point de la grille d'hyperparametres du graphe.
+    One point of the graph hyperparameter grid.
 
     Parameters
     ----------
     sigma_factor : float
-        Facteur c tel que sigma = c * d_med, ou d_med est la distance euclidienne
-        mediane entre paires de points de X. On parametre en multiples de d_med (et
-        non en valeur absolue) pour que la grille reste comparable d'un jeu de
-        donnees a l'autre ; d_med ne depend que de X, jamais des labels.
+        Factor c such that sigma = c * d_med, where d_med is the median Euclidean
+        distance between pairs of points of X. The grid is expressed in multiples of
+        d_med (and not in absolute value) so that it stays comparable from one dataset
+        to another; d_med depends only on X, never on the labels.
     k_neighbors : int | None
-        None  -> graphe RBF dense (toutes les paires ont un poids non nul).
-        k >= 1 -> graphe k-NN creux symetrise (beaucoup moins d'aretes, Laplacien
-        mieux conditionne, mais risque de composantes connexes sans graine).
+        None  -> dense RBF graph (every pair has a non-zero weight).
+        k >= 1 -> sparse symmetrized k-NN graph (far fewer edges, better conditioned
+        Laplacian, but risk of connected components without a seed).
     knn_symmetrization : {'average', 'union'}
-        Mode de symetrisation du graphe k-NN (ignore si k_neighbors is None).
+        Symmetrization mode of the k-NN graph (ignored if k_neighbors is None).
     """
 
     sigma_factor: float
@@ -110,14 +106,14 @@ class GraphConfig:
 
     @property
     def graph_label(self) -> str:
-        """Etiquette courte et lisible du type de graphe, pour les CSV et les figures."""
+        """Short, readable label of the graph type, for the CSV files and the figures."""
         if self.k_neighbors is None:
             return "dense"
         return f"knn{self.k_neighbors}"
 
     @property
     def label(self) -> str:
-        """Etiquette complete de la configuration, unique dans la grille."""
+        """Full label of the configuration, unique within the grid."""
         return f"c={self.sigma_factor:.2f}|{self.graph_label}"
 
 
@@ -127,11 +123,11 @@ def build_graph_grid(
     knn_symmetrization: Literal["average", "union"] = "average",
 ) -> list[GraphConfig]:
     """
-    Produit le produit cartesien (sigma_factor x k) de la grille d'hyperparametres.
+    Return the Cartesian product (sigma_factor x k) of the hyperparameter grid.
 
-    La regle de decision ('thresh' / 'cmn') n'entre PAS dans ce produit : les deux
-    regles se deduisent du meme vecteur harmonique F_U sans recalcul, elles sont donc
-    evaluees gratuitement pour chaque configuration et selectionnees en meme temps.
+    The decision rule ('thresh' / 'cmn') is NOT part of this product: both rules are
+    derived from the same harmonic vector F_U without recomputation, so they are
+    evaluated for free for every configuration and selected at the same time.
     """
     return [
         GraphConfig(sigma_factor=float(c), k_neighbors=k, knn_symmetrization=knn_symmetrization)
@@ -141,7 +137,7 @@ def build_graph_grid(
 
 
 # =============================================================================
-# 2. CONSTRUCTION DES PLIS (le point critique anti-fuite)
+# 2. FOLD CONSTRUCTION (the critical anti-leakage step)
 # =============================================================================
 def make_cv_folds(
     y: np.ndarray,
@@ -150,27 +146,26 @@ def make_cv_folds(
     seed: int = 42,
 ) -> list[np.ndarray]:
     """
-    Construit `n_splits` plis de validation croisee et renvoie les indices de TEST.
+    Build `n_splits` cross-validation folds and return the TEST indices.
 
-    Deux regimes :
-    - `groups` fourni (p. ex. `traj_id` ou `user_id`) : on utilise
-      `StratifiedGroupKFold`, qui place chaque groupe entierement dans un seul pli
-      tout en equilibrant au mieux les proportions de classes. C'est le protocole
-      correct pour des series temporelles GPS : aucun point d'une trajectoire de test
-      ne peut servir de graine d'apprentissage.
-    - `groups=None` : `StratifiedKFold` point-par-point. Ce protocole est
-      *volontairement optimiste* et n'est conserve que comme temoin, afin de chiffrer
-      la fuite introduite par l'ignorance de la structure en trajectoires.
+    Two regimes:
+    - `groups` given (e.g. `traj_id` or `user_id`): `StratifiedGroupKFold` is used,
+      which puts each group entirely in a single fold while balancing the class
+      proportions as well as possible. This is the correct protocol for GPS time
+      series: no point of a test trajectory can serve as a training seed.
+    - `groups=None`: point-wise `StratifiedKFold`. This protocol is *deliberately
+      optimistic* and is kept only as a control, to quantify the leakage introduced
+      by ignoring the trajectory structure.
 
     Returns
     -------
     folds : list[np.ndarray]
-        `folds[k]` contient les indices (tries) des points de test du pli k.
-        Les plis sont disjoints et leur union vaut {0, ..., n-1}.
+        `folds[k]` holds the (sorted) indices of the test points of fold k.
+        The folds are disjoint and their union is {0, ..., n-1}.
     """
     y = np.asarray(y)
     n = len(y)
-    X_dummy = np.zeros((n, 1))  # les splitters sklearn exigent un X, non utilise ici
+    X_dummy = np.zeros((n, 1))  # sklearn splitters require an X, unused here
 
     if groups is None:
         splitter = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
@@ -180,25 +175,25 @@ def make_cv_folds(
         n_groups = len(np.unique(groups))
         if n_groups < n_splits:
             raise ValueError(
-                f"n_splits={n_splits} > nombre de groupes disponibles ({n_groups}). "
-                "Reduire n_splits ou utiliser un groupement plus fin."
+                f"n_splits={n_splits} > number of available groups ({n_groups}). "
+                "Reduce n_splits or use a finer grouping."
             )
         splitter = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed)
         folds = [np.sort(test_idx) for _, test_idx in splitter.split(X_dummy, y, groups=groups)]
 
-    # Verification explicite : partition exacte de l'ensemble des points.
+    # Explicit check: exact partition of the set of points.
     concat = np.sort(np.concatenate(folds))
     if not np.array_equal(concat, np.arange(n)):
-        raise RuntimeError("Les plis generes ne forment pas une partition de {0,...,n-1}.")
+        raise RuntimeError("The generated folds do not form a partition of {0,...,n-1}.")
 
-    # Verification anti-fuite : aucun groupe ne doit apparaitre dans deux plis.
+    # Anti-leakage check: no group may appear in two folds.
     if groups is not None:
         for k, test_idx in enumerate(folds):
             g_test = set(np.unique(groups[test_idx]).tolist())
             train_idx = np.setdiff1d(np.arange(n), test_idx, assume_unique=False)
             g_train = set(np.unique(groups[train_idx]).tolist())
             if g_test & g_train:
-                raise RuntimeError(f"Fuite de groupe detectee dans le pli {k}: {g_test & g_train}")
+                raise RuntimeError(f"Group leakage detected in fold {k}: {g_test & g_train}")
 
     return folds
 
@@ -209,11 +204,11 @@ def describe_folds(
     groups: np.ndarray | None = None,
 ) -> list[dict[str, Any]]:
     """
-    Audite la composition de chaque pli : taille, nombre de groupes, effectifs par classe.
+    Audit the composition of each fold: size, number of groups, counts per class.
 
-    Sert a verifier a posteriori (et a archiver dans le JSON de resultats) que chaque
-    pli de test contient bien toutes les classes, condition necessaire pour que la
-    balanced accuracy et le macro-F1 soient interpretables.
+    Used to check a posteriori (and to archive in the results JSON) that every test
+    fold does contain all the classes, a necessary condition for the balanced accuracy
+    and the macro-F1 to be interpretable.
     """
     y = np.asarray(y)
     classes = np.unique(y)
@@ -240,7 +235,7 @@ def describe_folds(
 
 
 # =============================================================================
-# 3. TIRAGE DE L'ENSEMBLE ANNOTE L A L'INTERIEUR D'UN PLI D'APPRENTISSAGE
+# 3. DRAW OF THE LABELED SET L INSIDE A TRAINING FOLD
 # =============================================================================
 def select_labeled_indices(
     y: np.ndarray,
@@ -251,46 +246,46 @@ def select_labeled_indices(
     seed: int = 0,
 ) -> np.ndarray:
     """
-    Choisit l'ensemble annote L a l'interieur du pli d'apprentissage.
+    Choose the labeled set L inside the training fold.
 
-    L'apprentissage semi-supervise n'a d'interet que lorsque l est petit : on ne
-    labellise donc pas tout le pli d'apprentissage, mais seulement `budget` points.
-    Les points d'apprentissage non retenus NE SONT PAS retires du graphe : ils y
-    restent comme points non labellises (ils contribuent a la geometrie du manifold),
-    simplement ils ne sont ni annotes ni scores. C'est le regime transductif realiste.
+    Semi-supervised learning is only worthwhile when l is small: the whole training
+    fold is therefore not labeled, only `budget` points are. The training points that
+    are not kept are NOT removed from the graph: they stay in it as unlabeled points
+    (they contribute to the geometry of the manifold), they are simply neither labeled
+    nor scored. This is the realistic transductive regime.
 
     Parameters
     ----------
     budget : int | None
-        None -> tout le pli d'apprentissage est annote (regime « beaucoup de labels »).
-        int  -> nombre total de points annotes, repartis aussi equitablement que
-                possible entre les classes, avec au moins 1 graine par classe
-                (condition de resolubilite du systeme harmonique pour chaque classe).
+        None -> the whole training fold is labeled ("many labels" regime).
+        int  -> total number of labeled points, spread as evenly as possible across
+                the classes, with at least 1 seed per class (solvability condition
+                of the harmonic system for each class).
     sampling : {'points', 'groups'}
-        'points' -> tirage point par point (protocole des Phases 1-2 du depot).
-        'groups' -> tirage de groupes (trajectoires) entiers jusqu'a atteindre le
-                    budget, protocole plus realiste quand l'annotation se fait par
-                    trajectoire et plus difficile car les graines sont correlees.
+        'points' -> point-by-point draw (protocol of Phases 1-2 of the repository).
+        'groups' -> draw of whole groups (trajectories) until the budget is reached,
+                    a more realistic protocol when labeling is done per trajectory,
+                    and a harder one because the seeds are correlated.
     """
     y = np.asarray(y)
     train_idx = np.asarray(train_idx)
     classes = np.unique(y)
     n_classes = len(classes)
 
-    # Cas trivial : tout le pli d'apprentissage est annote.
+    # Trivial case: the whole training fold is labeled.
     if budget is None:
         return np.sort(train_idx)
 
     budget = int(budget)
     if budget < n_classes:
-        raise ValueError(f"budget={budget} doit etre >= nombre de classes ({n_classes}).")
+        raise ValueError(f"budget={budget} must be >= number of classes ({n_classes}).")
     if budget > len(train_idx):
-        raise ValueError(f"budget={budget} > taille du pli d'apprentissage ({len(train_idx)}).")
+        raise ValueError(f"budget={budget} > size of the training fold ({len(train_idx)}).")
 
     rng = np.random.default_rng(seed)
 
-    # Repartition du budget entre les classes : parts egales, le reste distribue
-    # aux premieres classes (identique a `sample_stratified_split` de src/datasets.py).
+    # Split of the budget across the classes: equal shares, the remainder going to
+    # the first classes (identical to `sample_stratified_split` in src/datasets.py).
     base = budget // n_classes
     rem = budget % n_classes
     per_class = [base + (1 if c_i < rem else 0) for c_i in range(n_classes)]
@@ -301,15 +296,15 @@ def select_labeled_indices(
             pool = train_idx[y[train_idx] == c]
             if len(pool) < per_class[c_i]:
                 raise ValueError(
-                    f"Classe {c}: {len(pool)} points disponibles dans le pli "
-                    f"d'apprentissage, {per_class[c_i]} demandes."
+                    f"Class {c}: {len(pool)} points available in the training "
+                    f"fold, {per_class[c_i]} requested."
                 )
             parts.append(rng.choice(pool, size=per_class[c_i], replace=False))
         return np.sort(np.concatenate(parts))
 
     if sampling == "groups":
         if groups is None:
-            raise ValueError("sampling='groups' exige l'argument `groups`.")
+            raise ValueError("sampling='groups' requires the `groups` argument.")
         groups = np.asarray(groups)
         parts = []
         for c_i, c in enumerate(classes):
@@ -327,21 +322,21 @@ def select_labeled_indices(
                     taken.append(g_idx)
                     collected += len(g_idx)
                 else:
-                    # Sous-echantillonnage a pas regulier pour couvrir toute la trajectoire.
+                    # Regular-step subsampling to cover the whole trajectory.
                     sel = np.linspace(0, len(g_idx) - 1, remaining, dtype=int)
                     taken.append(g_idx[sel])
                     collected += remaining
                     break
             if collected == 0:
-                raise ValueError(f"Classe {c}: aucune trajectoire annotable dans ce pli.")
+                raise ValueError(f"Class {c}: no labelable trajectory in this fold.")
             parts.append(np.concatenate(taken))
         return np.sort(np.concatenate(parts))
 
-    raise ValueError(f"sampling='{sampling}' inconnu. Choisir 'points' ou 'groups'.")
+    raise ValueError(f"Unknown sampling='{sampling}'. Choose 'points' or 'groups'.")
 
 
 # =============================================================================
-# 4. METRIQUES
+# 4. METRICS
 # =============================================================================
 def fold_metrics(
     y_true: np.ndarray,
@@ -349,15 +344,15 @@ def fold_metrics(
     classes: np.ndarray,
 ) -> dict[str, Any]:
     """
-    Calcule les metriques d'un pli de test.
+    Compute the metrics of a test fold.
 
-    - `acc`      : precision globale (optimiste si les classes sont desequilibrees).
-    - `bal_acc`  : moyenne des rappels par classe ; critere de selection par defaut
-                   car insensible au desequilibre (crucial pour le scenario
-                   Geolife « natural imbalanced » ou 'car' ne pese que ~11 %).
-    - `macro_f1` : moyenne non ponderee des F1 par classe.
-    - `recall_c` : rappel de chaque classe, pour diagnostiquer quelle classe
-                   s'effondre (typiquement la classe minoritaire avec la regle 'thresh').
+    - `acc`      : overall accuracy (optimistic when the classes are imbalanced).
+    - `bal_acc`  : mean of the per-class recalls; default selection criterion
+                   because it is insensitive to imbalance (crucial for the Geolife
+                   "natural imbalanced" scenario where 'car' weighs only ~11 %).
+    - `macro_f1` : unweighted mean of the per-class F1 scores.
+    - `recall_c` : recall of each class, to diagnose which class collapses
+                   (typically the minority class with the 'thresh' rule).
     """
     labels = [int(c) for c in classes]
     out: dict[str, Any] = {
@@ -372,7 +367,7 @@ def fold_metrics(
 
 
 # =============================================================================
-# 5. EVALUATION D'UN PLI : UN SOLVE HARMONIQUE, DEUX REGLES DE DECISION
+# 5. EVALUATION OF A FOLD: ONE HARMONIC SOLVE, TWO DECISION RULES
 # =============================================================================
 def evaluate_harmonic_fold(
     W: np.ndarray,
@@ -385,35 +380,35 @@ def evaluate_harmonic_fold(
     return_confusion: bool = False,
 ) -> dict[str, Any]:
     """
-    Resout le systeme harmonique pour un ensemble annote L donne et evalue sur `score_idx`.
+    Solve the harmonic system for a given labeled set L and evaluate on `score_idx`.
 
-    Points importants du protocole transductif :
-    - L'ensemble non labellise U est le complementaire de L sur TOUT le jeu de donnees :
-      il contient les points de test (labels masques) mais aussi les points
-      d'apprentissage non retenus par le budget. C'est voulu : ces points apportent de
-      l'information geometrique sans apporter de label.
-    - La matrice de poids W est passee en argument et non reconstruite ici, car elle ne
-      depend que de (X, sigma, k) : on la calcule une seule fois par configuration et on
-      la reutilise sur tous les plis, ce qui divise le cout total par le nombre de plis.
-    - La normalisation CMN estime les priors sur y[L] et les masses de classe sur
-      l'ensemble de U ; aucun label de test n'intervient. Le scoring, lui, est restreint
-      a `score_idx`.
+    Key points of the transductive protocol:
+    - The unlabeled set U is the complement of L over the WHOLE dataset: it contains
+      the test points (labels hidden) but also the training points not kept by the
+      budget. This is intended: these points bring geometric information without
+      bringing a label.
+    - The weight matrix W is passed as an argument and not rebuilt here, because it
+      depends only on (X, sigma, k): it is computed once per configuration and reused
+      on every fold, which divides the total cost by the number of folds.
+    - The CMN normalization estimates the priors on y[L] and the class masses over the
+      whole of U; no test label is involved. The scoring itself is restricted to
+      `score_idx`.
     """
     y = np.asarray(y)
     n = len(y)
     n_classes = len(classes)
 
-    # U = complementaire de L (indices tries, indispensable pour le searchsorted ci-dessous).
+    # U = complement of L (sorted indices, required by the searchsorted below).
     is_labeled = np.zeros(n, dtype=bool)
     is_labeled[L_idx] = True
     U_idx = np.flatnonzero(~is_labeled)
 
-    # Garde-fou : les points scores doivent etre non labellises (sinon on evaluerait
-    # le modele sur ses propres graines, ce qui est une fuite directe).
+    # Safeguard: the scored points must be unlabeled (otherwise the model would be
+    # evaluated on its own seeds, which is a direct leak).
     if np.any(is_labeled[score_idx]):
-        raise RuntimeError("score_idx contient des points annotes : fuite de labels.")
+        raise RuntimeError("score_idx contains labeled points: label leakage.")
 
-    # Conditions au bord : F_L = one-hot des labels connus.
+    # Boundary conditions: F_L = one-hot encoding of the known labels.
     y_L = y[L_idx]
     F_L = np.zeros((len(L_idx), n_classes), dtype=np.float64)
     for c_i, c in enumerate(classes):
@@ -423,17 +418,17 @@ def evaluate_harmonic_fold(
     F_U = solver.solve_harmonic(W, L_idx, U_idx, F_L, compute_cond=compute_cond)
     solve_time = time.perf_counter() - t0
 
-    # Les deux regles de decision sont deduites du MEME F_U : la seconde est gratuite.
+    # Both decision rules are derived from the SAME F_U: the second one is free.
     pred_U = {
         "thresh": solver.predict_thresh(F_U, classes=classes),
         "cmn": solver.predict_cmn(F_U, y_L, classes=classes),
     }
 
-    # Position des points scores a l'interieur de U (U_idx est trie, donc searchsorted
-    # donne directement la correspondance ligne de F_U <-> indice global).
+    # Position of the scored points inside U (U_idx is sorted, so searchsorted
+    # directly gives the mapping row of F_U <-> global index).
     pos = np.searchsorted(U_idx, score_idx)
     if not np.array_equal(U_idx[pos], score_idx):
-        raise RuntimeError("score_idx n'est pas un sous-ensemble de U_idx.")
+        raise RuntimeError("score_idx is not a subset of U_idx.")
 
     y_score = y[score_idx]
     result: dict[str, Any] = {
@@ -441,13 +436,13 @@ def evaluate_harmonic_fold(
         "n_unlabeled_in_graph": int(len(U_idx)),
         "n_scored": int(len(score_idx)),
         "solve_time_s": float(solve_time),
-        # Diagnostics de topologie remplis par `solve_harmonic` (utiles pour les
-        # graphes k-NN tres creux, ou des composantes peuvent se retrouver sans graine).
+        # Topology diagnostics filled in by `solve_harmonic` (useful for very sparse
+        # k-NN graphs, where some components can end up without a seed).
         "n_components": int(solver.n_components_ or 0),
         "n_seedless_components": int(solver.n_seedless_components_ or 0),
         "n_isolated_unlabeled": int(solver.n_isolated_unlabeled_ or 0),
         "cond_number": float(solver.cond_number_) if solver.cond_number_ is not None else np.nan,
-        # Verification de la Proposition 2 du papier : les lignes de F_U somment a 1.
+        # Check of Proposition 2 of the paper: the rows of F_U sum to 1.
         "mass_row_sum_err": float(
             np.max(np.abs(F_U.sum(axis=1) - 1.0)) if len(F_U) else 0.0
         ),
@@ -471,12 +466,12 @@ def one_nn_fold(
     classes: np.ndarray,
 ) -> dict[str, Any]:
     """
-    Reference supervisee 1-NN entrainee uniquement sur L et evaluee sur `score_idx`.
+    Supervised 1-NN reference trained only on L and evaluated on `score_idx`.
 
-    C'est la baseline utilisee dans le papier et dans la Phase 2 du depot : elle ne voit
-    que les l points annotes et ignore completement les points non labellises. L'ecart
-    entre le modele harmonique et cette baseline mesure l'apport reel de la
-    semi-supervision pour un meme budget d'annotation.
+    This is the baseline used in the paper and in Phase 2 of the repository: it only
+    sees the l labeled points and completely ignores the unlabeled points. The gap
+    between the harmonic model and this baseline measures the real benefit of
+    semi-supervision for the same labeling budget.
     """
     clf = KNeighborsClassifier(n_neighbors=1)
     clf.fit(X[L_idx], y[L_idx])
@@ -485,7 +480,7 @@ def one_nn_fold(
 
 
 # =============================================================================
-# 6. VALIDATION CROISEE IMBRIQUEE (coeur du module)
+# 6. NESTED CROSS-VALIDATION (core of the module)
 # =============================================================================
 def nested_cross_validate(
     X: np.ndarray,
@@ -506,49 +501,51 @@ def nested_cross_validate(
     verbose: bool = True,
 ) -> dict[str, Any]:
     """
-    Validation croisee imbriquee complete du modele harmonique.
+    Complete nested cross-validation of the harmonic model.
 
-    Schema d'imbrication
-    --------------------
-        Boucle externe k = 1..n_outer   (plis a groupes disjoints)
-            |- pli de test externe  -> JAMAIS utilise pour choisir quoi que ce soit
-            |- pli d'apprentissage  -> redecoupe en n_inner plis internes
-                 |- pour chaque configuration (sigma, k, regle) : score interne moyen
-                 |- la configuration gagnante est figee
-            |- evaluation unique de la configuration gagnante sur le pli externe
+    Nesting scheme
+    --------------
+        Outer loop k = 1..n_outer   (folds with disjoint groups)
+            |- outer test fold      -> NEVER used to choose anything
+            |- training fold        -> re-split into n_inner inner folds
+                 |- for each configuration (sigma, k, rule): mean inner score
+                 |- the winning configuration is frozen
+            |- single evaluation of the winning configuration on the outer fold
 
-    L'estimation renvoyee (moyenne des scores externes) est non biaisee vis-a-vis de la
-    selection d'hyperparametres, contrairement a un simple balayage de grille evalue sur
-    le test.
+    The returned estimate (mean of the outer scores) is unbiased with respect to the
+    hyperparameter selection, unlike a plain grid sweep evaluated on the test set.
 
-    Points de conception importants
-    -------------------------------
-    1. ORDRE DES BOUCLES. La boucle sur les configurations est la plus EXTERNE dans
-       l'implementation (pas dans la logique) : la matrice W ne depend que de
-       (X, sigma, k), donc on la construit une seule fois par configuration et on la
-       reutilise sur tous les plis, budgets et tirages. Cout total :
-       |grille| constructions de graphe au lieu de |grille| x n_plis.
-    2. COMPARAISON APPARIEE. Les ensembles annotes L sont tires UNE FOIS AVANT la boucle
-       sur les configurations et memorises. Toutes les configurations sont donc
-       comparees sur exactement les memes ensembles annotes : la variance du tirage
-       d'annotation ne pollue pas la comparaison entre hyperparametres.
-    3. BUDGETS. `budgets` liste les tailles l de l'ensemble annote. `None` signifie
-       « tout le pli d'apprentissage est annote ». Les budgets finis sont repetes
-       `n_label_draws` fois (tirages differents) ; `None` n'est evalue qu'une fois
-       puisqu'il n'y a pas d'alea de tirage.
-    4. REGLE DE DECISION. 'thresh' et 'cmn' sont traitees comme un hyperparametre
-       supplementaire, selectionne par la boucle interne au meme titre que sigma et k.
+    Important design points
+    -----------------------
+    1. LOOP ORDER. The loop over configurations is the OUTERMOST one in the
+       implementation (not in the logic): the matrix W depends only on (X, sigma, k),
+       so it is built once per configuration and reused across all folds, budgets and
+       draws. Total cost: |grid| graph constructions instead of |grid| x n_folds.
+    2. PAIRED COMPARISON. The labeled sets L are drawn ONCE BEFORE the loop over the
+       configurations and stored. All configurations are therefore compared on exactly
+       the same labeled sets: the variance of the labeling draw does not pollute the
+       comparison between hyperparameters.
+    3. BUDGETS. `budgets` lists the sizes l of the labeled set. `None` means "the whole
+       training fold is labeled". Finite budgets are repeated `n_label_draws` times
+       (different draws); `None` is evaluated only once since there is no draw
+       randomness.
+    4. DECISION RULE. 'thresh' and 'cmn' are treated as one more hyperparameter,
+       selected by the inner loop just like sigma and k.
 
     Returns
     -------
-    dict avec les cles :
-        'inner_records'     : liste de dicts, un par (config, pli externe, budget, tirage, pli interne).
-        'outer_records'     : liste de dicts, un par (config, pli externe, budget, tirage).
-        'selection_records' : un dict par (pli externe, budget, tirage) : config retenue,
-                              score interne, score externe, oracle, baseline 1-NN.
-        'summary_records'   : agregation par budget (moyenne +/- ecart-type sur plis et tirages).
-        'fold_audit'        : composition des plis externes et internes.
-        'meta'              : parametres, d_med, temps de calcul, nombre de solves.
+    dict with the keys:
+        'inner_records'     : list of dicts, one per (config, outer fold, budget, draw, inner fold).
+        'outer_records'     : list of dicts, one per (config, outer fold, budget, draw).
+        'selection_records' : one dict per (outer fold, budget, draw): selected config,
+                              inner score, outer score, oracle, 1-NN baseline.
+        'summary_records'   : aggregation per budget (mean +/- std over folds and draws).
+        'fold_audit'        : composition of the outer and inner folds.
+        'meta'              : parameters, d_med, computation time, number of solves.
+        'outer_folds'       : test indices of each outer fold.
+        'outer_labeled_sets': {(fold, budget, draw): L}, the exact outer labeled sets, to
+                              replay another selection rule on the same draws (budget
+                              None is kept as is).
     """
     t_start = time.perf_counter()
     X = np.asarray(X, dtype=np.float64)
@@ -558,9 +555,9 @@ def nested_cross_validate(
     graph_grid = list(graph_grid)
 
     if criterion not in METRIC_KEYS:
-        raise ValueError(f"criterion='{criterion}' inconnu. Choisir parmi {METRIC_KEYS}.")
+        raise ValueError(f"Unknown criterion='{criterion}'. Choose among {METRIC_KEYS}.")
 
-    # d_med ne depend que de X : aucune information de label n'intervient dans sigma.
+    # d_med depends only on X: no label information enters sigma.
     if d_med is None:
         from src.datasets import compute_median_distance
 
@@ -568,24 +565,24 @@ def nested_cross_validate(
     d_med = float(d_med)
 
     # -------------------------------------------------------------------------
-    # (a) Plis externes, puis plis internes a l'interieur de chaque pli d'apprentissage
+    # (a) Outer folds, then inner folds inside each training fold
     # -------------------------------------------------------------------------
     outer_folds = make_cv_folds(y, groups=groups, n_splits=n_outer, seed=seed)
     all_idx = np.arange(n)
     outer_train: list[np.ndarray] = [np.setdiff1d(all_idx, te) for te in outer_folds]
 
-    inner_folds: list[list[np.ndarray]] = []  # inner_folds[k][j] = indices GLOBAUX de test interne
+    inner_folds: list[list[np.ndarray]] = []  # inner_folds[k][j] = GLOBAL indices of the inner test fold
     for k in range(n_outer):
         tr = outer_train[k]
         g_loc = None if groups is None else np.asarray(groups)[tr]
-        # Les plis internes sont calcules dans l'espace local du pli d'apprentissage,
-        # puis re-exprimes en indices globaux.
+        # The inner folds are computed in the local index space of the training fold,
+        # then mapped back to global indices.
         loc_folds = make_cv_folds(y[tr], groups=g_loc, n_splits=n_inner, seed=seed + 1000 + k)
         inner_folds.append([np.sort(tr[lf]) for lf in loc_folds])
 
     # -------------------------------------------------------------------------
-    # (b) Tirage prealable et memorisation de TOUS les ensembles annotes
-    #     (comparaison appariee entre configurations, cf. point 2 ci-dessus)
+    # (b) Draw and store ALL the labeled sets beforehand
+    #     (paired comparison between configurations, see point 2 above)
     # -------------------------------------------------------------------------
     budget_draws: list[tuple[int | None, int]] = []
     for b in budgets:
@@ -597,7 +594,7 @@ def nested_cross_validate(
     inner_L: dict[tuple[int, int, int | None, int], np.ndarray] = {}
     for k in range(n_outer):
         for (b, d) in budget_draws:
-            # Graine derivee de facon deterministe de (seed, k, budget, tirage).
+            # Seed derived deterministically from (seed, k, budget, draw).
             s_out = seed + 7_000_000 + 1013 * k + 97 * (0 if b is None else int(b)) + d
             outer_L[(k, b, d)] = select_labeled_indices(
                 y, outer_train[k], budget=b, groups=groups, sampling=label_sampling, seed=s_out
@@ -610,7 +607,7 @@ def nested_cross_validate(
                 )
 
     # -------------------------------------------------------------------------
-    # (c) Baseline supervisee 1-NN sur exactement les memes (pli, budget, tirage)
+    # (c) Supervised 1-NN baseline on exactly the same (fold, budget, draw)
     # -------------------------------------------------------------------------
     baseline_records: list[dict[str, Any]] = []
     for k in range(n_outer):
@@ -631,8 +628,8 @@ def nested_cross_validate(
             )
 
     # -------------------------------------------------------------------------
-    # (d) Boucle principale : une construction de graphe par configuration,
-    #     puis tous les solves (internes + externes) qui la reutilisent
+    # (d) Main loop: one graph construction per configuration,
+    #     then all the solves (inner + outer) that reuse it
     # -------------------------------------------------------------------------
     inner_records: list[dict[str, Any]] = []
     outer_records: list[dict[str, Any]] = []
@@ -650,8 +647,8 @@ def nested_cross_validate(
         W = solver.build_weight_matrix(X)
         build_time = time.perf_counter() - t_build
 
-        # Diagnostic de graphe independant des plis : un degre minimal nul signifie
-        # un point isole, donc un Laplacien singulier sur la composante concernee.
+        # Fold-independent graph diagnostic: a zero minimum degree means an isolated
+        # point, hence a singular Laplacian on the corresponding component.
         degrees = W.sum(axis=1)
         deg_min, deg_med = float(degrees.min()), float(np.median(degrees))
 
@@ -677,7 +674,7 @@ def nested_cross_validate(
 
         for k in range(n_outer):
             for (b, d) in budget_draws:
-                # --- boucle interne : sert UNIQUEMENT a selectionner la configuration
+                # --- inner loop: used ONLY to select the configuration
                 for j in range(n_inner):
                     res = evaluate_harmonic_fold(
                         W, y, inner_L[(k, j, b, d)], inner_folds[k][j], classes, solver
@@ -693,9 +690,9 @@ def nested_cross_validate(
                             **res,
                         }
                     )
-                # --- evaluation externe : conservee pour TOUTES les configurations afin
-                #     de pouvoir calculer aussi la borne oracle, mais une seule sera
-                #     retenue par la selection interne.
+                # --- outer evaluation: kept for ALL configurations so that the
+                #     oracle bound can be computed too, but only one of them will be
+                #     retained by the inner selection.
                 res_out = evaluate_harmonic_fold(
                     W, y, outer_L[(k, b, d)], outer_folds[k], classes, solver
                 )
@@ -711,7 +708,7 @@ def nested_cross_validate(
                 )
 
     # -------------------------------------------------------------------------
-    # (e) Selection et agregation (pure comptabilite, aucun calcul numerique lourd)
+    # (e) Selection and aggregation (pure bookkeeping, no heavy numerical work)
     # -------------------------------------------------------------------------
     selection_records = _select_and_pair(
         inner_records, outer_records, baseline_records, graph_grid,
@@ -759,6 +756,8 @@ def nested_cross_validate(
         "baseline_records": baseline_records,
         "fold_audit": fold_audit,
         "meta": meta,
+        "outer_folds": outer_folds,
+        "outer_labeled_sets": outer_L,
     }
 
 
@@ -774,17 +773,17 @@ def _select_and_pair(
     group_name: str,
 ) -> list[dict[str, Any]]:
     """
-    Choisit, pour chaque (pli externe, budget, tirage), la configuration qui maximise le
-    score interne moyen, puis lit le score externe correspondant.
+    For each (outer fold, budget, draw), choose the configuration that maximizes the
+    mean inner score, then read the corresponding outer score.
 
-    Produit aussi deux quantites de controle indispensables a l'interpretation :
-    - `oracle_*`  : meilleur score externe atteignable sur ce pli, toutes configurations
-                    confondues. L'ecart oracle - selectionne mesure l'optimisme qu'on
-                    aurait eu en choisissant les hyperparametres sur le test.
-    - `*_best_cmn` / `*_best_thresh` : selection restreinte a une seule regle de decision,
-                    pour comparer 'thresh' et 'cmn' a armes egales.
+    Also produces two control quantities that are essential for interpretation:
+    - `oracle_*`  : best outer score reachable on this fold, over all configurations.
+                    The oracle - selected gap measures the optimism one would have had
+                    by choosing the hyperparameters on the test set.
+    - `*_best_cmn` / `*_best_thresh` : selection restricted to a single decision rule,
+                    to compare 'thresh' and 'cmn' on an equal footing.
     """
-    # Index : (cfg, k, budget, draw) -> moyenne interne par regle
+    # Index: (cfg, k, budget, draw) -> inner mean per rule
     inner_sum: dict[tuple[str, int, int, int, str], list[float]] = {}
     for r in inner_records:
         for rule in DECISION_RULES:
@@ -803,7 +802,7 @@ def _select_and_pair(
         for (b, d) in budget_draws:
             b_key = -1 if b is None else int(b)
 
-            # Score interne moyen de chaque candidat (config x regle).
+            # Mean inner score of each candidate (config x rule).
             cands: list[tuple[float, str, str]] = []
             for cfg in graph_grid:
                 for rule in DECISION_RULES:
@@ -813,8 +812,8 @@ def _select_and_pair(
             if not cands:
                 continue
 
-            # Tri deterministe : score decroissant, puis etiquettes croissantes pour
-            # briser les egalites de facon reproductible.
+            # Deterministic sort: decreasing score, then increasing labels to break
+            # ties reproducibly.
             cands.sort(key=lambda t: (-t[0], t[1], t[2]))
             best_inner, best_cfg, best_rule = cands[0]
 
@@ -838,7 +837,7 @@ def _select_and_pair(
             for mk in METRIC_KEYS:
                 row[f"outer_{mk}"] = float(out_r[f"{best_rule}_{mk}"])
 
-            # Selection restreinte a chaque regle de decision.
+            # Selection restricted to each decision rule.
             for rule in DECISION_RULES:
                 sub = [c for c in cands if c[2] == rule]
                 if sub:
@@ -849,7 +848,7 @@ def _select_and_pair(
                     for mk in METRIC_KEYS:
                         row[f"outer_{mk}_{rule}"] = float(o[f"{rule}_{mk}"])
 
-            # Borne oracle : maximum du score EXTERNE sur toute la grille x regles.
+            # Oracle bound: maximum of the OUTER score over the whole grid x rules.
             oracle_best = -np.inf
             oracle_cfg, oracle_rule = "", ""
             for cfg in graph_grid:
@@ -865,7 +864,7 @@ def _select_and_pair(
             row["oracle_rule"] = oracle_rule
             row[f"selection_gap_{criterion}"] = oracle_best - row[f"outer_{criterion}"]
 
-            # Baseline 1-NN sur le meme pli et le meme ensemble annote.
+            # 1-NN baseline on the same fold and the same labeled set.
             base = base_idx.get((k, b_key, d))
             if base is not None:
                 for mk in METRIC_KEYS:
@@ -883,11 +882,11 @@ def _summarize_selection(
     group_name: str,
 ) -> list[dict[str, Any]]:
     """
-    Agrege les resultats par budget : moyenne et ecart-type sur (plis externes x tirages).
+    Aggregate the results per budget: mean and standard deviation over (outer folds x draws).
 
-    L'ecart-type rapporte ici melange deux sources de variabilite (le pli externe et le
-    tirage de l'ensemble annote) : c'est volontaire, car c'est bien la variabilite totale
-    que l'on subit en pratique quand on redeploie la methode sur un nouveau decoupage.
+    The standard deviation reported here mixes two sources of variability (the outer
+    fold and the draw of the labeled set): this is intended, since it is indeed the
+    total variability one faces in practice when redeploying the method on a new split.
     """
     budgets = sorted({r["budget"] for r in selection_records})
     rows: list[dict[str, Any]] = []
@@ -919,7 +918,7 @@ def _summarize_selection(
         for mk in METRIC_KEYS:
             agg(f"onenn_{mk}", f"onenn_{mk}")
 
-        # Configuration et regle les plus souvent retenues (mode empirique).
+        # Most frequently selected configuration and rule (empirical mode).
         cfgs = [r["selected_config"] for r in sub]
         rules = [r["selected_rule"] for r in sub]
         row["modal_config"] = max(set(cfgs), key=cfgs.count)
@@ -932,7 +931,7 @@ def _summarize_selection(
 
 
 # =============================================================================
-# 7. CV SIMPLE A HYPERPARAMETRES FIXES (comparaison de protocoles)
+# 7. PLAIN CV WITH FIXED HYPERPARAMETERS (protocol comparison)
 # =============================================================================
 def cross_validate_fixed(
     X: np.ndarray,
@@ -952,15 +951,15 @@ def cross_validate_fixed(
     with_1nn: bool = True,
 ) -> list[dict[str, Any]]:
     """
-    Validation croisee simple (non imbriquee) a hyperparametres FIXES.
+    Plain (non-nested) cross-validation with FIXED hyperparameters.
 
-    Utilite : comparer plusieurs *protocoles de decoupage* (trajectoires disjointes,
-    utilisateurs disjoints, decoupage point-par-point) toutes choses egales par ailleurs.
-    En figeant le modele et le budget d'annotation, l'ecart de score entre protocoles
-    isole exactement l'effet du decoupage, c'est-a-dire l'ampleur de la fuite
-    d'information qu'introduit un decoupage qui ignore la structure des donnees.
-    Cette fonction ne doit PAS servir a choisir des hyperparametres (elle n'a pas de
-    boucle interne) : utiliser `nested_cross_validate` pour cela.
+    Purpose: compare several *splitting protocols* (disjoint trajectories, disjoint
+    users, point-wise split) all else being equal. By freezing the model and the
+    labeling budget, the score gap between protocols isolates exactly the effect of
+    the split, i.e. the size of the information leak introduced by a split that
+    ignores the structure of the data.
+    This function must NOT be used to choose hyperparameters (it has no inner loop):
+    use `nested_cross_validate` for that.
     """
     X = np.asarray(X, dtype=np.float64)
     y = np.asarray(y)

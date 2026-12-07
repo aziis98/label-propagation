@@ -1,54 +1,53 @@
 """
-Appendice 6 : validation croisee imbriquee anti-fuite du modele harmonique sur Geolife.
+Appendix 6: leakage-free nested cross-validation of the harmonic model on Geolife.
 
-CE QUE FAIT CE SCRIPT (paragraphe introductif)
+WHAT THIS SCRIPT DOES (introductory paragraph)
 ----------------------------------------------
-Ce script met en place et execute le protocole de validation croisee du modele de
-minimisation d'energie harmonique (Zhu, Ghahramani & Lafferty, ICML 2003) sur les
-donnees GPS reelles de Microsoft GeoLife deja nettoyees et stockees dans
-`data/geolife_processed.npz`. Jusqu'a l'Appendice 5, les hyperparametres du modele
-etaient fixes a la main (sigma = 0.50 x d_med) ou balayes puis compares directement sur
-les labels des points non annotes : les scores publies etaient donc des scores de
-*selection*, optimistes par construction, et obtenus sur des decoupages ou des points
-d'une meme trajectoire GPS pouvaient se retrouver a la fois comme graine annotee et comme
-point evalue — deux points consecutifs d'une trajectoire etant quasi identiques, cela
-revient a evaluer le modele sur ses propres graines. Le present script corrige ces deux
-biais. Il execute, pour le jeu binaire Geolife_bin (walk contre car/bus, n = 2200) et
-pour le jeu multiclasse Geolife_4 (walk / bike / bus / car, n = 4000), une validation
-croisee imbriquee a plis de trajectoires disjointes : une boucle externe de 5 plis fournit
-l'estimation de performance, et a l'interieur de chaque pli d'apprentissage une boucle
-interne de 3 plis choisit les hyperparametres (echelle sigma du noyau RBF exprimee en
-multiples de la distance mediane d_med, degre k du graphe k-NN creux ou graphe dense, et
-regle de decision 'thresh' contre Class Mass Normalization). Le protocole est repete pour
-plusieurs budgets d'annotation (peu de labels, budget intermediaire, puis tout le pli
-d'apprentissage annote) et pour plusieurs tirages du sous-ensemble annote. En plus de
-l'estimation imbriquee, le script produit trois elements de controle : la surface de score
-interne complete sur la grille (sigma, k), qui montre ou se situe l'optimum et a quel point
-il est plat ; une borne « oracle » obtenue en choisissant l'hyperparametre directement sur
-le pli de test, dont l'ecart avec l'estimation imbriquee chiffre l'optimisme de la
-selection ; et une comparaison de trois protocoles de decoupage a modele fixe
-(trajectoires disjointes, utilisateurs disjoints, decoupage naif point par point) qui
-chiffre directement la fuite d'information due a la correlation temporelle des points GPS.
-La reference supervisee 1-NN, entrainee sur exactement les memes ensembles annotes, est
-calculee partout afin de mesurer l'apport net de la semi-supervision. Toutes les sorties
-sont deterministes a graine fixee et ecrites dans `results/metrics/appendix6_*` et
-`results/figures/appendix6_*`.
+This script sets up and runs the cross-validation protocol of the harmonic
+energy-minimization model (Zhu, Ghahramani & Lafferty, ICML 2003) on the real GPS data
+of Microsoft GeoLife, already cleaned and stored in `data/geolife_processed.npz`. Up to
+Appendix 5, the hyperparameters of the model were fixed by hand (sigma = 0.50 x d_med)
+or swept and then compared directly on the labels of the unlabeled points: the reported
+scores were therefore *selection* scores, optimistic by construction, and obtained on
+splits where points of the same GPS trajectory could end up both as a labeled seed and
+as an evaluated point — two consecutive points of a trajectory being almost identical,
+this amounts to evaluating the model on its own seeds. The present script fixes these
+two biases. For the binary dataset Geolife_bin (walk versus car/bus, n = 2200) and for
+the multiclass dataset Geolife_4 (walk / bike / bus / car, n = 4000), it runs a nested
+cross-validation with disjoint-trajectory folds: an outer loop of 5 folds provides the
+performance estimate, and inside each training fold an inner loop of 3 folds chooses the
+hyperparameters (scale sigma of the RBF kernel expressed in multiples of the median
+distance d_med, degree k of the sparse k-NN graph or dense graph, and decision rule
+'thresh' versus Class Mass Normalization). The protocol is repeated for several
+labeling budgets (few labels, intermediate budget, then the whole training fold
+labeled) and for several draws of the labeled subset. On top of the nested estimate,
+the script produces three control elements: the complete inner score surface over the
+(sigma, k) grid, which shows where the optimum lies and how flat it is; an "oracle"
+bound obtained by choosing the hyperparameter directly on the test fold, whose gap to
+the nested estimate quantifies the optimism of the selection; and a comparison of three
+splitting protocols with a fixed model (disjoint trajectories, disjoint users, naive
+point-wise split) that directly quantifies the information leak due to the temporal
+correlation of the GPS points. The supervised 1-NN reference, trained on exactly the
+same labeled sets, is computed everywhere to measure the net benefit of
+semi-supervision. All outputs are deterministic for a fixed seed and written to
+`results/metrics/appendix6_*` and `results/figures/appendix6_*`.
 
-SORTIES PRODUITES
------------------
-results/metrics/appendix6_geolife_cv_inner_grid.csv  : score interne de chaque (config, pli, budget, tirage).
-results/metrics/appendix6_geolife_cv_outer_grid.csv  : score externe de chaque config (sert a l'oracle).
-results/metrics/appendix6_geolife_cv_selection.csv   : config retenue et score externe, pli par pli.
-results/metrics/appendix6_geolife_cv_summary.csv     : agregation par budget (resultat principal).
-results/metrics/appendix6_geolife_cv_protocols.csv   : comparaison des 3 protocoles de decoupage.
-results/metrics/appendix6_geolife_cv_report.json     : metadonnees, grille, audit de composition des plis.
-results/figures/appendix6_geolife_cv_diagnostics.png/.pdf : figure 2 x 3 de synthese.
+OUTPUTS
+-------
+results/metrics/appendix6_geolife_cv_inner_grid.csv  : inner score of each (config, fold, budget, draw).
+results/metrics/appendix6_geolife_cv_outer_grid.csv  : outer score of each config (used for the oracle).
+results/metrics/appendix6_geolife_cv_selection.csv   : selected config and outer score, fold by fold.
+results/metrics/appendix6_geolife_cv_summary.csv     : aggregation per budget (main result).
+results/metrics/appendix6_geolife_cv_protocols.csv   : comparison of the 3 splitting protocols.
+results/metrics/appendix6_geolife_cv_report.json     : metadata, grid, audit of the fold composition.
+results/figures/appendix6_geolife_cv_diagnostics.png/.pdf : 2 x 3 summary figure.
 
 Usage
 -----
-    uv run python experiments/appendix6_geolife_cv.py            # grille par defaut (~20 min)
-    uv run python experiments/appendix6_geolife_cv.py --quick    # verification rapide (~1 min)
+    uv run python experiments/appendix6_geolife_cv.py            # default grid (~20 min)
+    uv run python experiments/appendix6_geolife_cv.py --quick    # quick check (~1 min)
     uv run python experiments/appendix6_geolife_cv.py --full-grid
+    uv run python experiments/appendix6_geolife_cv.py --replot   # figure only, from the CSV files
     uv run python main.py --phase cv
 """
 
@@ -56,8 +55,8 @@ from __future__ import annotations
 
 import os
 
-# Bride le parallelisme BLAS : les matrices sont de taille moyenne (n <= 4000) et
-# l'oversubscription des threads ralentit ici plus qu'elle n'accelere.
+# Cap BLAS parallelism: the matrices are medium-sized (n <= 4000) and thread
+# oversubscription slows things down here more than it speeds them up.
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "4")
 os.environ.setdefault("OMP_NUM_THREADS", "4")
 os.environ.setdefault("MKL_NUM_THREADS", "4")
@@ -72,7 +71,7 @@ from typing import Any
 
 import matplotlib
 
-matplotlib.use("Agg")  # backend non interactif : le script tourne sans affichage
+matplotlib.use("Agg")  # non-interactive backend: the script runs without a display
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -90,14 +89,14 @@ from src.cross_validation import (
 from src.datasets import compute_median_distance, load_geolife
 
 # =============================================================================
-# GRILLES D'HYPERPARAMETRES
+# HYPERPARAMETER GRIDS
 # =============================================================================
-# Facteurs c tels que sigma = c * d_med. La borne basse (0.20) donne un graphe tres
-# local (degre median faible, risque de deconnexion) ; la borne haute (0.70) un graphe
-# tres lisse ou toutes les classes se melangent. L'optimum des Appendices 1 et 4 se
-# situait a 0.50 : la grille l'encadre des deux cotes.
+# Factors c such that sigma = c * d_med. The lower bound (0.20) gives a very local
+# graph (low median degree, risk of disconnection); the upper bound (0.70) a very
+# smooth graph where all classes mix. The optimum of Appendices 1 and 4 was at 0.50:
+# the grid brackets it on both sides.
 SIGMA_FACTORS_DEFAULT = [0.20, 0.35, 0.50, 0.70]
-# None = graphe RBF dense ; k = graphe k-NN creux symetrise ('average').
+# None = dense RBF graph; k = sparse symmetrized k-NN graph ('average').
 K_VALUES_DEFAULT: list[int | None] = [None, 3, 5, 10, 15]
 
 SIGMA_FACTORS_FULL = [0.15, 0.20, 0.25, 0.35, 0.50, 0.70, 1.00]
@@ -106,11 +105,11 @@ K_VALUES_FULL: list[int | None] = [None, 3, 5, 8, 10, 15, 25]
 SIGMA_FACTORS_QUICK = [0.35, 0.50]
 K_VALUES_QUICK: list[int | None] = [None, 10]
 
-CRITERION = "bal_acc"  # critere de selection : insensible au desequilibre de classes
+CRITERION = "bal_acc"  # selection criterion: insensitive to class imbalance
 
 
 def _save_csv(path: Path, rows: list[dict[str, Any]]) -> None:
-    """Ecrit une liste de dicts en CSV, en prenant l'union ordonnee des cles comme entete."""
+    """Write a list of dicts to CSV, using the ordered union of the keys as header."""
     if not rows:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -127,7 +126,7 @@ def _save_csv(path: Path, rows: list[dict[str, Any]]) -> None:
 
 
 def _json_default(o: Any) -> Any:
-    """Rend serialisables les types numpy rencontres dans les metadonnees."""
+    """Make the numpy types found in the metadata serializable."""
     if isinstance(o, np.integer):
         return int(o)
     if isinstance(o, np.floating):
@@ -144,23 +143,23 @@ def run_appendix6_geolife_cv(
     datasets: tuple[str, ...] = ("binary", "multiclass"),
 ) -> dict[str, Any]:
     """
-    Execute la validation croisee imbriquee sur Geolife et ecrit tous les artefacts.
+    Run the nested cross-validation on Geolife and write all the artifacts.
 
     Parameters
     ----------
     quick : bool
-        Grille et nombre de plis reduits : sert a verifier que la chaine complete
-        tourne (~1 min) sans pretendre a un resultat publiable.
+        Reduced grid and number of folds: used to check that the whole pipeline runs
+        (~1 min) without claiming a publishable result.
     full_grid : bool
-        Grille etendue 7 x 7 (49 configurations) : environ 2.5 fois plus lent.
+        Extended 7 x 7 grid (49 configurations): about 2.5 times slower.
     seed : int
-        Graine unique d'ou derivent tous les tirages (plis, ensembles annotes).
+        Single seed from which all draws derive (folds, labeled sets).
     datasets : tuple[str, ...]
-        Sous-ensemble de {'binary', 'multiclass'} a traiter.
+        Subset of {'binary', 'multiclass'} to process.
     """
     t_start = time.perf_counter()
     print("=" * 92)
-    print("APPENDICE 6 : Validation croisee imbriquee anti-fuite (Geolife, modele harmonique)")
+    print("APPENDIX 6: Leakage-free nested cross-validation (Geolife, harmonic model)")
     print("=" * 92)
 
     metrics_dir = PROJECT_ROOT / "results" / "metrics"
@@ -168,7 +167,7 @@ def run_appendix6_geolife_cv(
     metrics_dir.mkdir(parents=True, exist_ok=True)
     figures_dir.mkdir(parents=True, exist_ok=True)
 
-    # --- Choix de la grille et du nombre de plis -----------------------------
+    # --- Choice of the grid and of the number of folds -----------------------
     if quick:
         sigma_factors, k_values = SIGMA_FACTORS_QUICK, K_VALUES_QUICK
         n_outer, n_inner, n_draws = 3, 2, 1
@@ -181,15 +180,15 @@ def run_appendix6_geolife_cv(
 
     grid = build_graph_grid(sigma_factors, k_values, knn_symmetrization="average")
     print(
-        f"[Config] grille = {len(grid)} configurations "
-        f"({len(sigma_factors)} sigma x {len(k_values)} graphes) x 2 regles de decision"
+        f"[Config] grid = {len(grid)} configurations "
+        f"({len(sigma_factors)} sigma x {len(k_values)} graphs) x 2 decision rules"
     )
-    print(f"[Config] plis externes = {n_outer}, plis internes = {n_inner}, tirages = {n_draws}")
-    print(f"[Config] critere de selection = {CRITERION}, graine = {seed}")
+    print(f"[Config] outer folds = {n_outer}, inner folds = {n_inner}, draws = {n_draws}")
+    print(f"[Config] selection criterion = {CRITERION}, seed = {seed}")
 
-    # --- Definition des deux jeux de donnees ---------------------------------
-    # Les budgets d'annotation sont adaptes au nombre de classes : il faut au moins
-    # une graine par classe, et l'interet du semi-supervise est le regime l << n.
+    # --- Definition of the two datasets --------------------------------------
+    # The labeling budgets are adapted to the number of classes: at least one seed
+    # per class is needed, and semi-supervision is interesting in the l << n regime.
     specs = [
         {
             "key": "binary",
@@ -225,26 +224,26 @@ def run_appendix6_geolife_cv(
     for spec in specs:
         name = str(spec["name"])
         print("\n" + "-" * 92)
-        print(f"[{name}] chargement des donnees nettoyees (data/geolife_processed.npz)")
+        print(f"[{name}] loading the cleaned data (data/geolife_processed.npz)")
         data = load_geolife(standardize=True, seed=seed, **spec["loader"])  # type: ignore[arg-type]
-        X = data["X_std"]          # features z-scorees : [x_m, y_m, v, a, dtheta, z]
+        X = data["X_std"]          # z-scored features: [x_m, y_m, v, a, dtheta, z]
         y = data["y"]
-        traj_id = data["traj_id"]  # groupe « trajectoire » : la cle anti-fuite
-        user_id = data["user_id"]  # groupe « utilisateur » : protocole le plus severe
+        traj_id = data["traj_id"]  # "trajectory" group: the anti-leakage key
+        user_id = data["user_id"]  # "user" group: the strictest protocol
         n = len(y)
 
-        # d_med ne depend que de X : calcule une seule fois et partage par toute la grille.
+        # d_med depends only on X: computed once and shared by the whole grid.
         d_med = compute_median_distance(X, max_samples=n, seed=seed)
         print(
             f"[{name}] n={n}, m={X.shape[1]}, classes={np.unique(y).tolist()}, "
-            f"trajectoires={len(np.unique(traj_id))}, utilisateurs={len(np.unique(user_id))}, "
+            f"trajectories={len(np.unique(traj_id))}, users={len(np.unique(user_id))}, "
             f"d_med={d_med:.4f}"
         )
 
         # ------------------------------------------------------------------
-        # (1) Resultat principal : CV imbriquee a trajectoires disjointes
+        # (1) Main result: nested CV with disjoint trajectories
         # ------------------------------------------------------------------
-        print(f"[{name}] validation croisee imbriquee (plis de trajectoires disjointes)...")
+        print(f"[{name}] nested cross-validation (disjoint-trajectory folds)...")
         out = nested_cross_validate(
             X=X,
             y=y,
@@ -267,38 +266,38 @@ def run_appendix6_geolife_cv(
         all_selection.extend(out["selection_records"])
         all_summary.extend(out["summary_records"])
 
-        print(f"[{name}] {out['meta']['n_harmonic_solves']} solves harmoniques "
-              f"en {out['meta']['elapsed_sec']:.1f}s")
-        print(f"[{name}] resultat principal ({CRITERION}) :")
+        print(f"[{name}] {out['meta']['n_harmonic_solves']} harmonic solves "
+              f"in {out['meta']['elapsed_sec']:.1f}s")
+        print(f"[{name}] main result ({CRITERION}):")
         for r in out["summary_records"]:
-            b_lab = "tous" if r["budget"] == -1 else str(r["budget"])
+            b_lab = "all" if r["budget"] == -1 else str(r["budget"])
             print(
-                f"    l={b_lab:>5s} | imbriquee = {r[f'nested_{CRITERION}_mean']:.4f} "
+                f"    l={b_lab:>5s} | nested = {r[f'nested_{CRITERION}_mean']:.4f} "
                 f"+/- {r[f'nested_{CRITERION}_std']:.4f} | "
                 f"oracle = {r[f'oracle_{CRITERION}_mean']:.4f} "
-                f"(ecart {r[f'selection_gap_{CRITERION}_mean']:+.4f}) | "
+                f"(gap {r[f'selection_gap_{CRITERION}_mean']:+.4f}) | "
                 f"1-NN = {r.get(f'onenn_{CRITERION}_mean', float('nan')):.4f} | "
-                f"config modale = {r['modal_config']} / {r['modal_rule']} "
+                f"modal config = {r['modal_config']} / {r['modal_rule']} "
                 f"({100 * r['modal_config_freq']:.0f}%)"
             )
 
         # ------------------------------------------------------------------
-        # (2) Comparaison des protocoles de decoupage, A MODELE FIXE
-        #     La configuration de reference est celle que la CV imbriquee retient le
-        #     plus souvent : on la fige, puis on ne fait varier que le decoupage.
-        #     L'ecart de score mesure alors uniquement la fuite d'information.
+        # (2) Comparison of the splitting protocols, WITH A FIXED MODEL
+        #     The reference configuration is the one the nested CV selects most
+        #     often: it is frozen, then only the split varies. The score gap then
+        #     measures the information leak alone.
         # ------------------------------------------------------------------
         sel_cfgs = [r["selected_config"] for r in out["selection_records"]]
         sel_rules = [r["selected_rule"] for r in out["selection_records"]]
         ref_label = max(set(sel_cfgs), key=sel_cfgs.count)
         ref_rule = max(set(sel_rules), key=sel_rules.count)
         ref_cfg = next(c for c in grid if c.label == ref_label)
-        print(f"[{name}] protocoles compares a modele fixe : {ref_label} / {ref_rule}")
+        print(f"[{name}] protocols compared with a fixed model: {ref_label} / {ref_rule}")
 
         protocol_defs = [
-            ("trajectory", traj_id, "Trajectoires disjointes"),
-            ("user", user_id, "Utilisateurs disjoints"),
-            ("pointwise", None, "Point par point (naif)"),
+            ("trajectory", traj_id, "Disjoint trajectories"),
+            ("user", user_id, "Disjoint users"),
+            ("pointwise", None, "Point-wise (naive)"),
         ]
         for p_key, p_groups, p_desc in protocol_defs:
             rows = cross_validate_fixed(
@@ -321,7 +320,7 @@ def run_appendix6_geolife_cv(
                 sub = [r for r in rows if r["budget"] == b]
                 mean_v = float(np.mean([r[CRITERION] for r in sub]))
                 std_v = float(np.std([r[CRITERION] for r in sub]))
-                b_lab = "tous" if b == -1 else str(b)
+                b_lab = "all" if b == -1 else str(b)
                 print(
                     f"    {p_desc:<26s} l={b_lab:>5s} : {CRITERION} = {mean_v:.4f} +/- {std_v:.4f} "
                     f"| 1-NN = {float(np.mean([r['onenn_' + CRITERION] for r in sub])):.4f}"
@@ -336,7 +335,7 @@ def run_appendix6_geolife_cv(
         }
 
     # ------------------------------------------------------------------
-    # (3) Ecriture des artefacts
+    # (3) Writing the artifacts
     # ------------------------------------------------------------------
     print("\n" + "-" * 92)
     _save_csv(metrics_dir / "appendix6_geolife_cv_inner_grid.csv", all_inner)
@@ -358,7 +357,7 @@ def run_appendix6_geolife_cv(
         print(f"  [OK] {metrics_dir / fname}")
 
     # ------------------------------------------------------------------
-    # (4) Figure de synthese
+    # (4) Summary figure
     # ------------------------------------------------------------------
     _plot_diagnostics(
         inner_records=all_inner,
@@ -369,7 +368,7 @@ def run_appendix6_geolife_cv(
         figures_dir=figures_dir,
     )
 
-    print(f"\n[OK] Appendice 6 termine en {time.perf_counter() - t_start:.1f}s.")
+    print(f"\n[OK] Appendix 6 finished in {time.perf_counter() - t_start:.1f}s.")
     return {
         "inner": all_inner,
         "outer": all_outer,
@@ -378,6 +377,41 @@ def run_appendix6_geolife_cv(
         "protocols": all_protocols,
         "report": report,
     }
+
+
+def _read_csv_numeric(path: Path) -> list[dict[str, Any]]:
+    """Read a CSV written by `_save_csv`, converting numeric fields back to int/float."""
+    rows: list[dict[str, Any]] = []
+    with open(path, newline="", encoding="utf-8") as f:
+        for raw in csv.DictReader(f):
+            row: dict[str, Any] = {}
+            for k, v in raw.items():
+                try:
+                    row[k] = int(v)
+                except (TypeError, ValueError):
+                    try:
+                        row[k] = float(v)
+                    except (TypeError, ValueError):
+                        row[k] = v
+            rows.append(row)
+    return rows
+
+
+def replot_from_csv() -> None:
+    """Redraw the summary figure from the CSV/JSON artifacts, without recomputing anything."""
+    metrics_dir = PROJECT_ROOT / "results" / "metrics"
+    figures_dir = PROJECT_ROOT / "results" / "figures"
+    with open(metrics_dir / "appendix6_geolife_cv_report.json", encoding="utf-8") as f:
+        grid = json.load(f)["grid"]
+    k_values = [None if k == "dense" else int(k) for k in grid["k_values"]]
+    _plot_diagnostics(
+        inner_records=_read_csv_numeric(metrics_dir / "appendix6_geolife_cv_inner_grid.csv"),
+        summary_records=_read_csv_numeric(metrics_dir / "appendix6_geolife_cv_summary.csv"),
+        protocol_records=_read_csv_numeric(metrics_dir / "appendix6_geolife_cv_protocols.csv"),
+        sigma_factors=[float(c) for c in grid["sigma_factors"]],
+        k_values=k_values,
+        figures_dir=figures_dir,
+    )
 
 
 def _plot_diagnostics(
@@ -389,17 +423,17 @@ def _plot_diagnostics(
     figures_dir: Path,
 ) -> None:
     """
-    Trace une figure 2 x 3 (une ligne par jeu de donnees) :
+    Draw a 2 x 3 figure (one row per dataset):
 
-    colonne 1 : carte de chaleur du score INTERNE moyen sur la grille (sigma, graphe),
-                regle CMN, au plus petit budget d'annotation. Montre la position et la
-                platitude de l'optimum : un optimum plat signifie que le reglage de sigma
-                est peu critique, un optimum pique signifie qu'il faut le valider.
-    colonne 2 : score imbriquee en fonction du budget d'annotation, avec la borne oracle
-                (selection sur le test) et la reference supervisee 1-NN.
-    colonne 3 : comparaison des trois protocoles de decoupage a modele fixe. L'ecart
-                entre « point par point » et « trajectoires disjointes » est la mesure
-                directe de la fuite d'information.
+    column 1: heat map of the mean INNER score over the (sigma, graph) grid, CMN rule,
+              at the smallest labeling budget. Shows the position and the flatness of
+              the optimum: a flat optimum means that tuning sigma is not critical, a
+              sharp optimum means that it must be validated.
+    column 2: nested score as a function of the labeling budget, with the oracle bound
+              (selection on the test set) and the supervised 1-NN reference.
+    column 3: comparison of the three splitting protocols with a fixed model. The gap
+              between "point-wise" and "disjoint trajectories" is the direct measure of
+              the information leak.
     """
     datasets = []
     for r in summary_records:
@@ -409,16 +443,16 @@ def _plot_diagnostics(
         return
 
     def b_lab(b: Any) -> str:
-        """Etiquette d'un budget : entier, ou « tous » pour le code -1."""
+        """Label of a budget: integer, or "all" for the code -1."""
         bi = int(float(b))
-        return "tous" if bi < 0 else str(bi)
+        return "all" if bi < 0 else str(bi)
 
     n_rows = len(datasets)
     fig, axes = plt.subplots(n_rows, 3, figsize=(17.0, 5.1 * n_rows), squeeze=False)
     graph_labels = ["dense" if k is None else f"knn{k}" for k in k_values]
 
     for row_i, ds in enumerate(datasets):
-        # ---------------- colonne 1 : carte de chaleur de la selection -------
+        # ---------------- column 1: heat map of the selection ----------------
         ax = axes[row_i][0]
         ds_inner = [r for r in inner_records if r["dataset"] == ds]
         finite_budgets = sorted({r["budget"] for r in ds_inner if r["budget"] > 0})
@@ -440,12 +474,12 @@ def _plot_diagnostics(
         ax.set_xticklabels(graph_labels, fontsize=9)
         ax.set_yticks(range(len(sigma_factors)))
         ax.set_yticklabels([f"{c:.2f}" for c in sigma_factors], fontsize=9)
-        ax.set_xlabel("Type de graphe", fontsize=10)
-        ax.set_ylabel(r"Facteur $c$ ($\sigma = c \cdot d_{med}$)", fontsize=10)
+        ax.set_xlabel("Graph type", fontsize=10)
+        ax.set_ylabel(r"Factor $c$ ($\sigma = c \cdot d_{med}$)", fontsize=10)
         ax.set_title(
-            f"{ds}\nScore interne (CMN, $l={b_lab(b_focus)}$)", fontsize=10.5, fontweight="bold"
+            f"{ds}\nInner score (CMN, $l={b_lab(b_focus)}$)", fontsize=10.5, fontweight="bold"
         )
-        # Annotation de chaque cellule + marquage de l'optimum.
+        # Annotate each cell + mark the optimum.
         if np.any(np.isfinite(M)):
             i_b, j_b = np.unravel_index(np.nanargmax(M), M.shape)
             for i in range(M.shape[0]):
@@ -461,7 +495,7 @@ def _plot_diagnostics(
             )
         fig.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
 
-        # ---------------- colonne 2 : score imbrique vs budget ---------------
+        # ---------------- column 2: nested score vs budget -------------------
         ax = axes[row_i][1]
         sub = sorted(
             [r for r in summary_records if r["dataset"] == ds],
@@ -474,25 +508,25 @@ def _plot_diagnostics(
         oracle = [r.get(f"oracle_{CRITERION}_mean", np.nan) for r in sub]
         onenn = [r.get(f"onenn_{CRITERION}_mean", np.nan) for r in sub]
         ax.errorbar(xs, nested, yerr=nested_sd, marker="o", lw=2.0, capsize=4,
-                    color="#1f77b4", label="CV imbriquee (non biaisee)")
+                    color="#1f77b4", label="Nested CV (unbiased)")
         ax.plot(xs, oracle, marker="^", ls="--", lw=1.6, color="#d62728",
-                label="Oracle (selection sur le test)")
+                label="Oracle (selection on the test set)")
         ax.plot(xs, onenn, marker="s", ls=":", lw=1.6, color="#2ca02c",
-                label="1-NN supervise (meme $L$)")
+                label="Supervised 1-NN (same $L$)")
         ax.set_xticks(xs)
         ax.set_xticklabels(x_labels)
-        ax.set_xlabel("Budget d'annotation $l$", fontsize=10)
+        ax.set_xlabel("Labeling budget $l$", fontsize=10)
         ax.set_ylabel("Balanced accuracy", fontsize=10)
-        ax.set_title(f"{ds}\nEstimation imbriquee vs oracle vs 1-NN", fontsize=10.5, fontweight="bold")
+        ax.set_title(f"{ds}\nNested estimate vs oracle vs 1-NN", fontsize=10.5, fontweight="bold")
         ax.grid(True, alpha=0.3)
         ax.legend(fontsize=8.5, loc="lower right")
 
-        # ---------------- colonne 3 : comparaison des protocoles -------------
+        # ---------------- column 3: comparison of the protocols --------------
         ax = axes[row_i][2]
         p_rows = [r for r in protocol_records if r["dataset"] == ds]
-        protos = [("trajectory", "Trajectoires\ndisjointes", "#1f77b4"),
-                  ("user", "Utilisateurs\ndisjoints", "#9467bd"),
-                  ("pointwise", "Point par point\n(naif)", "#ff7f0e")]
+        protos = [("trajectory", "Disjoint\ntrajectories", "#1f77b4"),
+                  ("user", "Disjoint\nusers", "#9467bd"),
+                  ("pointwise", "Point-wise\n(naive)", "#ff7f0e")]
         budgets_p = sorted({r["budget"] for r in p_rows}, key=lambda b: b if b > 0 else 10**9)
         width = 0.26
         base_x = np.arange(len(budgets_p))
@@ -510,15 +544,15 @@ def _plot_diagnostics(
             all_sds.extend(sds)
         ax.set_xticks(base_x)
         ax.set_xticklabels([b_lab(b) for b in budgets_p])
-        ax.set_xlabel("Budget d'annotation $l$", fontsize=10)
+        ax.set_xlabel("Labeling budget $l$", fontsize=10)
         ax.set_ylabel("Balanced accuracy", fontsize=10)
-        ax.set_title(f"{ds}\nEffet du protocole de decoupage (modele fixe)",
+        ax.set_title(f"{ds}\nEffect of the splitting protocol (fixed model)",
                      fontsize=10.5, fontweight="bold")
         ax.axhline(0.5 if "bin" in ds else 0.25, color="gray", ls="--", lw=1.0,
-                   label="Hasard")
+                   label="Chance")
         ax.grid(True, axis="y", alpha=0.3)
-        # On reserve de la place au-dessus des barres pour que la legende ne les
-        # recouvre pas : sans cela elle se superpose au groupe le plus haut.
+        # Reserve room above the bars so that the legend does not cover them:
+        # otherwise it overlaps the highest group.
         y_top = np.nanmax([m + (s_ or 0.0) for m, s_ in zip(all_means, all_sds)]) if all_means else 1.0
         ax.set_ylim(0.0, min(1.25, float(y_top) * 1.42))
         ax.legend(fontsize=8.0, loc="upper center", ncol=2, framealpha=0.92)
@@ -535,16 +569,21 @@ def _plot_diagnostics(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Appendice 6 : validation croisee imbriquee anti-fuite sur Geolife."
+        description="Appendix 6: leakage-free nested cross-validation on Geolife."
     )
     parser.add_argument("--quick", action="store_true",
-                        help="Grille et plis reduits (verification rapide de la chaine).")
+                        help="Reduced grid and folds (quick check of the pipeline).")
     parser.add_argument("--full-grid", action="store_true",
-                        help="Grille etendue 7x7 (49 configurations).")
-    parser.add_argument("--seed", type=int, default=42, help="Graine globale.")
+                        help="Extended 7x7 grid (49 configurations).")
+    parser.add_argument("--seed", type=int, default=42, help="Global seed.")
     parser.add_argument("--datasets", type=str, default="binary,multiclass",
-                        help="Jeux a traiter, separes par des virgules : binary,multiclass.")
+                        help="Datasets to process, comma-separated: binary,multiclass.")
+    parser.add_argument("--replot", action="store_true",
+                        help="Only redraw the figure from the existing CSV/JSON files.")
     args = parser.parse_args()
+    if args.replot:
+        replot_from_csv()
+        sys.exit(0)
     run_appendix6_geolife_cv(
         quick=args.quick,
         full_grid=args.full_grid,

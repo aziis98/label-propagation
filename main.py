@@ -11,6 +11,7 @@ Available phases:
 - Appendix: Real-world Geolife GPS Trajectories case study (App. 0, 0-bis, 1..5)
 - CV (App. 6): Leakage-free nested cross-validation of the harmonic model on Geolife
 - Overfit (App. 7): Overfitting diagnostics (effective capacity, calibration, stability) and preventions
+- CV circles (App. 8): Nested cross-validation of the harmonic model on Concentric Circles
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ from experiments.appendix4_geolife_knn import run_appendix4_geolife_knn
 from experiments.appendix5_geolife_multiclass import run_appendix5_geolife_multiclass
 from experiments.appendix6_geolife_cv import run_appendix6_geolife_cv
 from experiments.appendix7_geolife_overfitting import run_appendix7_geolife_overfitting
+from experiments.appendix8_circles_cv import run_appendix8_circles_cv
 
 
 def main() -> None:
@@ -53,10 +55,11 @@ def main() -> None:
         "--phase",
         type=str,
         default="all",
-        choices=["1", "2", "3", "4", "5", "appendix", "cv", "overfit", "all"],
+        choices=["1", "2", "3", "4", "5", "appendix", "cv", "overfit", "cvcircles", "all"],
         help=(
             "Specify which phase to run ('1'..'5', 'appendix', 'cv' for the Appendix 6 "
             "nested cross-validation, 'overfit' for the Appendix 7 overfitting study, "
+            "'cvcircles' for the Appendix 8 nested cross-validation on Concentric Circles, "
             "or 'all'). Default: 'all'."
         ),
     )
@@ -119,6 +122,10 @@ def main() -> None:
     if args.phase in ("overfit", "all"):
         print("\n>>> STARTING APPENDIX 7: Overfitting Quantification & Prevention (Geolife)...")
         run_appendix7_geolife_overfitting()
+
+    if args.phase in ("cvcircles", "all"):
+        print("\n>>> STARTING APPENDIX 8: Nested Cross-Validation (Concentric Circles)...")
+        run_appendix8_circles_cv()
 
     print("\n" + "=" * 90)
     print(" EXECUTION FINISHED.")

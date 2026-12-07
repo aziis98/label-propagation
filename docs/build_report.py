@@ -1,29 +1,32 @@
 """
-Construction des rapports PDF a partir des resultats des Appendices 6 et 7.
+Building the PDF reports from the results of Appendices 6, 7 and 8.
 
-CE QUE FAIT CE SCRIPT (paragraphe introductif)
+WHAT THIS SCRIPT DOES (introductory paragraph)
 ----------------------------------------------
-Ce script produit deux rapports PDF : `docs/RAPPORT_CV_GEOLIFE.pdf` (validation
-croisee, Appendice 6) et `docs/RAPPORT_OVERFITTING_GEOLIFE.pdf` (quantification et
-prevention du surapprentissage, Appendice 7). Il ne contient aucun chiffre en dur : il lit
-les CSV et le JSON ecrits par les scripts d'experience dans `results/metrics/`, en derive
-les tableaux de resultats sous forme de fragments LaTeX (`docs/rapport_cv_tables.tex` et
-`docs/rapport_overfitting_tables.tex`), puis compile les sources `.tex` correspondantes
-avec pdflatex (deux passes, pour que la table des matieres et les references croisees
-soient resolues). Separer ainsi le texte fixe du rapport (dans
-`rapport_cv.tex`, ecrit a la main) des tableaux calcules (ce script) garantit qu'aucun
-chiffre du rapport ne peut diverger des resultats reellement obtenus : il suffit de
-relancer l'experience puis ce script pour que le PDF soit a jour. Le commentaire
-quantitatif place sous les tableaux est lui aussi calcule (ecart de fuite, apport net de
-la semi-supervision, cout de la selection d'hyperparametres), de sorte que les
-affirmations du rapport restent valides meme si la grille ou les graines changent.
+This script produces three PDF reports: `docs/REPORT_CV_GEOLIFE.pdf` (cross-validation,
+Appendix 6), `docs/REPORT_OVERFITTING_GEOLIFE.pdf` (quantifying and preventing
+overfitting, Appendix 7) and `docs/REPORT_CV_CIRCLES.pdf` (cross-validation on the
+concentric circles, Appendix 8). It contains no hard-coded number: it reads the CSV and
+JSON files written by the experiment scripts in `results/metrics/`, derives from them the
+result tables as LaTeX fragments (`docs/report_cv_tables.tex`,
+`docs/report_overfitting_tables.tex`, `docs/report_cv_circles_tables.tex` and
+`docs/report_cv_circles_values.tex`), then compiles the corresponding `.tex` sources
+with pdflatex (two passes, so that the table of contents and the cross-references are
+resolved). Separating the fixed text of the report (in `report_cv.tex`, written by
+hand) from the computed tables (this script) guarantees that no number in the report
+can diverge from the results actually obtained: rerunning the experiment and then this
+script is enough to bring the PDF up to date. The quantitative commentary placed below
+the tables is computed too (size of the leak, net benefit of semi-supervision, cost of
+the hyperparameter selection), so that the claims of the report remain valid even if
+the grid or the seeds change.
 
 Usage
 -----
-    python3 docs/build_report.py                      # les deux rapports
-    python3 docs/build_report.py --report cv          # seulement la validation croisee
-    python3 docs/build_report.py --report overfitting # seulement le surapprentissage
-    python3 docs/build_report.py --no-pdf             # seulement les fragments LaTeX
+    python3 docs/build_report.py                      # all three reports
+    python3 docs/build_report.py --report cv          # cross-validation only
+    python3 docs/build_report.py --report overfitting # overfitting only
+    python3 docs/build_report.py --report circles     # concentric circles only
+    python3 docs/build_report.py --no-pdf             # LaTeX fragments only
 """
 
 from __future__ import annotations
@@ -43,14 +46,14 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DOCS = PROJECT_ROOT / "docs"
 METRICS = PROJECT_ROOT / "results" / "metrics"
 
-CRIT = "bal_acc"  # doit correspondre a CRITERION dans experiments/appendix6_geolife_cv.py
+CRIT = "bal_acc"  # must match CRITERION in experiments/appendix6_geolife_cv.py
 
 
 # =============================================================================
-# Lecture des artefacts
+# Reading the artifacts
 # =============================================================================
 def read_csv(path: Path) -> list[dict[str, Any]]:
-    """Lit un CSV en liste de dicts, en convertissant en float tout ce qui peut l'etre."""
+    """Read a CSV into a list of dicts, converting to float everything that can be."""
     if not path.exists():
         return []
     rows: list[dict[str, Any]] = []
@@ -70,7 +73,7 @@ def read_csv(path: Path) -> list[dict[str, Any]]:
 
 
 def tex_escape(s: str) -> str:
-    """Protege les caracteres speciaux LaTeX dans une chaine courte (etiquette, config)."""
+    """Escape the LaTeX special characters in a short string (label, config)."""
     for a, b in (("\\", r"\textbackslash{}"), ("_", r"\_"), ("%", r"\%"), ("&", r"\&"),
                  ("#", r"\#"), ("$", r"\$"), ("{", r"\{"), ("}", r"\}")):
         s = s.replace(a, b)
@@ -78,28 +81,28 @@ def tex_escape(s: str) -> str:
 
 
 def budget_label(b: Any) -> str:
-    """-1 encode le budget « tout le pli d'apprentissage est annote »."""
+    """-1 encodes the budget "the whole training fold is labeled"."""
     try:
         bi = int(float(b))
     except (TypeError, ValueError):
         return str(b)
-    return "tous" if bi < 0 else str(bi)
+    return "all" if bi < 0 else str(bi)
 
 
 def signed(v: float, nd: int = 3) -> str:
-    """Formate un ecart avec son signe, en evitant l'affichage disgracieux « -0.000 »."""
+    """Format a gap with its sign, avoiding the unsightly "-0.000"."""
     if abs(v) < 0.5 * 10 ** (-nd):
         return f"{0.0:.{nd}f}"
     return f"{'+' if v > 0 else ''}{v:.{nd}f}"
 
 
 def math_budget(label: str) -> str:
-    """Budget mis en forme pour un contexte mathematique ($l = ...$)."""
+    """Budget formatted for a math context ($l = ...$)."""
     return label if label.isdigit() else r"\text{" + label + "}"
 
 
 def fnum(v: Any, nd: int = 3) -> str:
-    """Formate un nombre pour LaTeX, avec un tiret si la valeur est absente."""
+    """Format a number for LaTeX, with a dash if the value is missing."""
     if v is None:
         return "--"
     try:
@@ -109,13 +112,13 @@ def fnum(v: Any, nd: int = 3) -> str:
 
 
 def budget_sort_key(b: Any) -> float:
-    """Trie les budgets croissants, « tous » (-1) place en dernier."""
+    """Sort budgets in increasing order, "all" (-1) last."""
     bi = float(b)
     return 1e9 if bi < 0 else bi
 
 
 # =============================================================================
-# Generation du fragment LaTeX
+# Generation of the LaTeX fragment
 # =============================================================================
 def build_tables_tex(
     summary: list[dict[str, Any]],
@@ -123,33 +126,33 @@ def build_tables_tex(
     protocols: list[dict[str, Any]],
     report: dict[str, Any],
 ) -> str:
-    """Assemble la section « Resultats » du rapport : trois tableaux, la figure, un commentaire."""
+    """Assemble the "Results" section of the report: three tables, the figure, a commentary."""
     out: list[str] = []
     datasets: list[str] = []
     for r in summary:
         if r["dataset"] not in datasets:
             datasets.append(str(r["dataset"]))
 
-    out.append(r"\section{R\'esultats obtenus}")
-    out.append(r"\label{sec:resultats}")
+    out.append(r"\section{Results}")
+    out.append(r"\label{sec:results}")
     mode = report.get("mode", "default")
     out.append(
-        "Les chiffres ci-dessous sont lus directement dans "
-        r"\file{results/metrics/appendix6\_*.csv}. Mode d'ex\'ecution : \texttt{"
+        "The numbers below are read directly from "
+        r"\file{results/metrics/appendix6\_*.csv}. Run mode: \texttt{"
         + tex_escape(str(mode))
         + r"}, "
-        + f"{report.get('n_outer', '?')} plis externes, {report.get('n_inner', '?')} plis internes, "
-        + f"{report.get('n_label_draws', '?')} tirages d'annotation, graine {report.get('seed', '?')}."
+        + f"{report.get('n_outer', '?')} outer folds, {report.get('n_inner', '?')} inner folds, "
+        + f"{report.get('n_label_draws', '?')} labeling draws, seed {report.get('seed', '?')}."
     )
     out.append("")
 
-    # ---------------- Tableau 1 : estimation imbriquee -----------------------
-    out.append(r"\subsection{Estimation imbriqu\'ee et apport de la semi-supervision}")
+    # ---------------- Table 1: nested estimate -------------------------------
+    out.append(r"\subsection{Nested estimate and benefit of semi-supervision}")
     out.append(r"\begin{center}\small")
     out.append(r"\begin{tabular}{@{}llrrrrrr@{}}")
     out.append(r"\toprule")
     out.append(
-        r"\textbf{Jeu} & $l$ & $|L|$ & \textbf{acc} & \textbf{bal\_acc} & "
+        r"\textbf{Dataset} & $l$ & $|L|$ & \textbf{acc} & \textbf{bal\_acc} & "
         r"\textbf{macro-F1} & \textbf{1-NN} & $\Delta$ \\"
     )
     out.append(r"\midrule")
@@ -175,21 +178,21 @@ def build_tables_tex(
     out.append(r"\end{tabular}")
     out.append(r"\end{center}")
     out.append(
-        r"\noindent\small $|L|$ : taille moyenne de l'ensemble annot\'e. "
-        r"$\Delta$ : \'ecart de \texttt{bal\_acc} entre le mod\`ele harmonique et le 1-NN "
-        r"supervis\'e entra\^in\'e sur \emph{le m\^eme} ensemble annot\'e. "
-        r"\'Ecarts-types calcul\'es sur (plis externes $\times$ tirages d'annotation)."
+        r"\noindent\small $|L|$: mean size of the labeled set. "
+        r"$\Delta$: \texttt{bal\_acc} gap between the harmonic model and the supervised "
+        r"1-NN trained on \emph{the same} labeled set. "
+        r"Standard deviations computed over (outer folds $\times$ labeling draws)."
     )
     out.append("")
 
-    # ---------------- Tableau 2 : cout de la selection ----------------------
-    out.append(r"\subsection{Co\^ut de la s\'election d'hyperparam\`etres}")
+    # ---------------- Table 2: cost of the selection ------------------------
+    out.append(r"\subsection{Cost of hyperparameter selection}")
     out.append(r"\begin{center}\small")
     out.append(r"\begin{tabular}{@{}llrrrll@{}}")
     out.append(r"\toprule")
     out.append(
-        r"\textbf{Jeu} & $l$ & \textbf{imbriqu\'e} & \textbf{oracle} & \textbf{\'ecart} & "
-        r"\textbf{config. modale} & \textbf{r\`egle} \\"
+        r"\textbf{Dataset} & $l$ & \textbf{nested} & \textbf{oracle} & \textbf{gap} & "
+        r"\textbf{modal config.} & \textbf{rule} \\"
     )
     out.append(r"\midrule")
     for ds in datasets:
@@ -216,24 +219,24 @@ def build_tables_tex(
     out.append(r"\end{tabular}")
     out.append(r"\end{center}")
     out.append(
-        r"\noindent\small \textbf{Oracle} : meilleur score externe atteignable en choisissant "
-        r"la configuration directement sur le pli de test. L'\textbf{\'ecart} oracle $-$ "
-        r"imbriqu\'e est la mesure directe du biais de s\'election : c'est ce que l'on "
-        r"s'attribuerait \`a tort en rapportant le maximum d'un balayage de grille. "
-        r"\textbf{Config. modale} : configuration retenue le plus souvent par la boucle "
-        r"interne, avec sa fr\'equence de s\'election."
+        r"\noindent\small \textbf{Oracle}: best outer score reachable by choosing "
+        r"the configuration directly on the test fold. The oracle $-$ nested "
+        r"\textbf{gap} is the direct measure of the selection bias: it is what one "
+        r"would wrongly grant oneself by reporting the maximum of a grid sweep. "
+        r"\textbf{Modal config.}: configuration most often selected by the inner "
+        r"loop, with its selection frequency."
     )
     out.append("")
 
-    # ---------------- Tableau 3 : protocoles --------------------------------
+    # ---------------- Table 3: protocols ------------------------------------
     if protocols:
-        out.append(r"\subsection{Effet du protocole de d\'ecoupage (mod\`ele fig\'e)}")
+        out.append(r"\subsection{Effect of the splitting protocol (frozen model)}")
         out.append(r"\begin{center}\small")
         out.append(r"\begin{tabular}{@{}llrrrr@{}}")
         out.append(r"\toprule")
         out.append(
-            r"\textbf{Jeu} & $l$ & \textbf{Trajectoires} & \textbf{Utilisateurs} & "
-            r"\textbf{Point \`a point} & \textbf{fuite} \\"
+            r"\textbf{Dataset} & $l$ & \textbf{Trajectories} & \textbf{Users} & "
+            r"\textbf{Point-wise} & \textbf{leak} \\"
         )
         out.append(r"\midrule")
         leak_rows: list[tuple[str, str, float, float]] = []
@@ -264,31 +267,31 @@ def build_tables_tex(
         out.append(r"\end{tabular}")
         out.append(r"\end{center}")
         out.append(
-            r"\noindent\small Mod\`ele et budget d'annotation identiques sur les trois "
-            r"colonnes : seul le d\'ecoupage change. La colonne \textbf{fuite} est l'\'ecart "
-            r"point \`a point $-$ trajectoires disjointes, c'est-\`a-dire la performance que "
-            r"l'on s'attribue en ignorant la corr\'elation temporelle des points GPS."
+            r"\noindent\small Identical model and labeling budget in the three "
+            r"columns: only the split changes. The \textbf{leak} column is the gap "
+            r"point-wise $-$ disjoint trajectories, i.e. the performance one grants "
+            r"oneself by ignoring the temporal correlation of the GPS points."
         )
         out.append("")
 
-        # ---------------- Commentaire quantitatif calcule -------------------
-        out.append(r"\subsection{Lecture des r\'esultats}")
+        # ---------------- Computed quantitative commentary -------------------
+        out.append(r"\subsection{Reading the results}")
         if leak_rows:
             worst = max(leak_rows, key=lambda t: t[2])
             mean_leak = sum(t[2] for t in leak_rows) / len(leak_rows)
             out.append(
-                r"\textbf{La fuite est l'effet dominant.} "
-                f"Sur les {len(leak_rows)} combinaisons (jeu $\\times$ budget) test\\'ees, le "
-                f"d\\'ecoupage point \\`a point surestime la \\texttt{{bal\\_acc}} de "
-                f"{mean_leak:+.3f} en moyenne, et jusqu'\\`a {worst[2]:+.3f} "
+                r"\textbf{The leak is the dominant effect.} "
+                f"Over the {len(leak_rows)} (dataset $\\times$ budget) combinations tested, the "
+                f"point-wise split overestimates \\texttt{{bal\\_acc}} by "
+                f"{mean_leak:+.3f} on average, and by up to {worst[2]:+.3f} "
                 f"({tex_escape(worst[0])}, $l = {math_budget(worst[1])}$). "
-                r"Autrement dit, les scores obtenus avec un tirage point \`a point mesurent "
-                r"pour une part l'interpolation le long de traces d\'ej\`a vues, et non la "
-                r"capacit\'e \`a classer un trajet nouveau."
+                r"In other words, the scores obtained with a point-wise draw partly "
+                r"measure interpolation along already-seen tracks, not the ability to "
+                r"classify a new trip."
             )
             out.append("")
 
-        # Apport de la semi-supervision : signe de Delta par budget.
+        # Benefit of semi-supervision: sign of Delta per budget.
         pos, neg = [], []
         for r in summary:
             nested = r.get(f"nested_{CRIT}_mean")
@@ -299,43 +302,43 @@ def build_tables_tex(
             (pos if d >= 0 else neg).append((str(r["dataset"]), budget_label(r["budget"]), d))
         if pos or neg:
             txt = (
-                r"\textbf{Apport de la semi-supervision \`a budget \'egal.} "
-                f"Le mod\\`ele harmonique d\\'epasse le 1-NN supervis\\'e dans "
-                f"{len(pos)} cas sur {len(pos) + len(neg)}"
+                r"\textbf{Benefit of semi-supervision at equal budget.} "
+                f"The harmonic model beats the supervised 1-NN in "
+                f"{len(pos)} cases out of {len(pos) + len(neg)}"
             )
             if neg:
                 worst_n = min(neg, key=lambda t: t[2])
                 txt += (
-                    f", et reste en-dessous dans les autres, au plus de {abs(worst_n[2]):.3f} "
+                    f", and stays below it in the others, by at most {abs(worst_n[2]):.3f} "
                     f"({tex_escape(worst_n[0])}, $l = {math_budget(worst_n[1])}$)"
                 )
             gain = sum(t[2] for t in pos) / len(pos) if pos else 0.0
             if len(pos) > len(neg):
-                finite = [t[2] for t in pos + neg if t[1] != "tous"]
-                full = [t[2] for t in pos + neg if t[1] == "tous"]
+                finite = [t[2] for t in pos + neg if t[1] != "all"]
+                full = [t[2] for t in pos + neg if t[1] == "all"]
                 trend = ""
                 if finite and full:
                     mf, mfu = sum(finite) / len(finite), sum(full) / len(full)
                     trend = (
-                        f" Il vaut {mf:+.3f} en moyenne aux budgets d'annotation restreints "
-                        f"contre {mfu:+.3f} lorsque tout le pli d'apprentissage est annot\\'e : "
-                        r"l'apport de la g\'eom\'etrie des points non annot\'es se r\'eduit "
-                        r"logiquement \`a mesure que les graines se multiplient."
+                        f" It averages {mf:+.3f} at the restricted labeling budgets "
+                        f"versus {mfu:+.3f} when the whole training fold is labeled: "
+                        r"the benefit of the geometry of the unlabeled points logically "
+                        r"shrinks as the seeds multiply."
                     )
                 txt += (
-                    f". L'avantage moyen l\\`a o\\`u il existe vaut {gain:+.3f} de "
+                    f". The mean advantage, where it exists, is {gain:+.3f} of "
                     r"\texttt{bal\_acc}." + trend + " "
-                    r"Il reste toutefois d'un ordre de grandeur comparable \`a l'\'ecart-type "
-                    r"entre plis, ce qui invite \`a la prudence : avec 45 \`a 81 trajectoires "
-                    r"seulement, la validation crois\'ee ne permet pas de conclure \`a une "
-                    r"sup\'eriorit\'e statistiquement \'etablie."
+                    r"It is however of the same order of magnitude as the standard deviation "
+                    r"across folds, which calls for caution: with only 45 to 81 trajectories, "
+                    r"cross-validation cannot establish a statistically significant "
+                    r"superiority."
                 )
             else:
                 txt += (
-                    r". L'avantage net rapport\'e par les Appendices 1 \`a 4 ne se retrouve "
-                    r"donc pas sous ce protocole : un 1-NN b\'en\'eficie \'enorm\'ement, lui "
-                    r"aussi, d'un tirage point \`a point, et le d\'ecoupage par trajectoires "
-                    r"le p\'enalise autant que le mod\`ele harmonique."
+                    r". The net advantage reported by Appendices 1 to 4 is therefore not "
+                    r"found again under this protocol: a 1-NN also benefits enormously from a "
+                    r"point-wise draw, and the split by trajectories penalizes it as much as "
+                    r"the harmonic model."
                 )
             out.append(txt)
             out.append("")
@@ -347,14 +350,13 @@ def build_tables_tex(
         ]
         if gaps:
             out.append(
-                r"\textbf{Le biais de s\'election n'est pas n\'egligeable.} "
-                f"L'\\'ecart moyen entre la borne oracle et l'estimation imbriqu\\'ee vaut "
-                f"{sum(gaps) / len(gaps):+.3f} de \\texttt{{bal\\_acc}} "
-                f"(maximum {max(gaps):+.3f}). C'est exactement ce que l'on s'attribuerait en "
-                r"rapportant le meilleur point d'un balayage de grille comme s'il s'agissait "
-                r"d'une performance de g\'en\'eralisation. Cet \'ecart se creuse quand le "
-                r"budget d'annotation diminue, car le score interne devient alors tr\`es "
-                r"bruit\'e et la s\'election moins fiable."
+                r"\textbf{The selection bias is not negligible.} "
+                f"The mean gap between the oracle bound and the nested estimate is "
+                f"{sum(gaps) / len(gaps):+.3f} of \\texttt{{bal\\_acc}} "
+                f"(maximum {max(gaps):+.3f}). This is exactly what one would grant oneself by "
+                r"reporting the best point of a grid sweep as if it were a generalization "
+                r"performance. This gap widens as the labeling budget shrinks, because the "
+                r"inner score then becomes very noisy and the selection less reliable."
             )
             out.append("")
 
@@ -367,12 +369,12 @@ def build_tables_tex(
             r"\includegraphics[width=\textwidth]{../results/figures/appendix6_geolife_cv_diagnostics.pdf}"
         )
         out.append(
-            r"\caption{Diagnostics de la validation crois\'ee. \textbf{Colonne 1} : score "
-            r"interne moyen sur la grille $(\sigma, \text{graphe})$, r\`egle CMN, au plus "
-            r"petit budget ; le cadre rouge marque l'optimum. \textbf{Colonne 2} : "
-            r"estimation imbriqu\'ee en fonction du budget, avec la borne oracle et la "
-            r"r\'ef\'erence 1-NN. \textbf{Colonne 3} : les trois protocoles de d\'ecoupage "
-            r"\`a mod\`ele fig\'e --- l'\'ecart entre les barres orange et bleues est la fuite.}"
+            r"\caption{Cross-validation diagnostics. \textbf{Column 1}: mean inner "
+            r"score over the $(\sigma, \text{graph})$ grid, CMN rule, at the smallest "
+            r"budget; the red frame marks the optimum. \textbf{Column 2}: nested "
+            r"estimate as a function of the budget, with the oracle bound and the 1-NN "
+            r"reference. \textbf{Column 3}: the three splitting protocols with a frozen "
+            r"model --- the gap between the orange and blue bars is the leak.}"
         )
         out.append(r"\end{figure}")
         out.append("")
@@ -381,10 +383,10 @@ def build_tables_tex(
 
 
 # =============================================================================
-# Fragment LaTeX du rapport sur le surapprentissage (Appendice 7)
+# LaTeX fragment of the overfitting report (Appendix 7)
 # =============================================================================
 def _table(header: str, align: str, body: list[str], note: str = "") -> list[str]:
-    """Assemble un tableau booktabs centre, avec une note optionnelle en dessous."""
+    """Assemble a centred booktabs table, with an optional note below."""
     out = [r"\begin{center}\small", r"\begin{tabular}{@{}" + align + r"@{}}", r"\toprule",
            header + r" \\", r"\midrule"]
     out.extend(body)
@@ -407,25 +409,25 @@ def build_overfitting_tables(
     report: dict[str, Any],
 ) -> str:
     """
-    Assemble la section « Resultats » du rapport sur le surapprentissage.
+    Assemble the "Results" section of the overfitting report.
 
-    Comme pour le rapport de validation croisee, tous les chiffres et tout le commentaire
-    quantitatif sont calcules ici a partir des CSV : le texte fixe du rapport ne contient
-    aucune valeur numerique, de sorte qu'il reste valide si l'experience est relancee avec
-    une autre grille ou une autre graine.
+    As for the cross-validation report, all the numbers and all the quantitative
+    commentary are computed here from the CSV files: the fixed text of the report
+    contains no numerical value, so it stays valid if the experiment is rerun with
+    another grid or another seed.
     """
-    out: list[str] = [r"\section{R\'esultats obtenus}", r"\label{sec:resultats}"]
+    out: list[str] = [r"\section{Results}", r"\label{sec:results}"]
     out.append(
-        r"Mode d'ex\'ecution : \texttt{" + tex_escape(str(report.get("mode", "default")))
-        + "}, " + f"{report.get('n_folds', '?')} plis de trajectoires disjointes, "
-        + f"graine {report.get('seed', '?')}. Sauf mention contraire, les chiffres portent "
-        + r"sur Geolife\_bin au budget d'annotation le plus \'elev\'e."
+        r"Run mode: \texttt{" + tex_escape(str(report.get("mode", "default")))
+        + "}, " + f"{report.get('n_folds', '?')} disjoint-trajectory folds, "
+        + f"seed {report.get('seed', '?')}. Unless stated otherwise, the numbers refer "
+        + r"to Geolife\_bin at the highest labeling budget."
     )
     out.append("")
 
-    # ---------------- D1 : interpolation exacte -----------------------------
+    # ---------------- D1: exact interpolation --------------------------------
     if interp:
-        out.append(r"\subsection{D1 --- l'erreur d'apprentissage est nulle, toujours}")
+        out.append(r"\subsection{D1 --- the training error is always zero}")
         body = []
         for ds in sorted({str(r["dataset"]) for r in interp}):
             sub = [r for r in interp if r["dataset"] == ds]
@@ -436,18 +438,17 @@ def build_overfitting_tables(
                 tes = float(np.mean([float(r["test_bal_acc_cmn"]) for r in rr]))
                 body.append(f"{tex_escape(ds)} & {c:.2f} & {res:.1e} & {tra:.3f} & {tes:.3f} " + r"\\")
         out += _table(
-            r"\textbf{Jeu} & $c$ & \textbf{r\'esidu max} & \textbf{pr\'ecision appr.} & \textbf{bal\_acc test}",
+            r"\textbf{Dataset} & $c$ & \textbf{max residual} & \textbf{train acc.} & \textbf{test bal\_acc}",
             "llrrr", body,
-            r"Le r\'esidu $\max_i \lVert F(x_i) - \mathrm{onehot}(y_i)\rVert_\infty$ est nul "
-            r"\`a la pr\'ecision machine et la pr\'ecision d'apprentissage vaut exactement 1 pour "
-            r"toutes les \'echelles, alors que la performance de test, elle, varie de "
-            r"plusieurs dizaines de points. \textbf{C'est la d\'emonstration que le diagnostic "
-            r"classique est aveugle ici.}",
+            r"The residual $\max_i \lVert F(x_i) - \mathrm{onehot}(y_i)\rVert_\infty$ is zero "
+            r"up to machine precision and the training accuracy is exactly 1 at every "
+            r"scale, whereas the test performance varies by several tens of points. "
+            r"\textbf{This demonstrates that the classic diagnostic is blind here.}",
         )
 
-    # ---------------- D2 : courbe de capacite --------------------------------
+    # ---------------- D2: capacity curve -------------------------------------
     if capacity:
-        out.append(r"\subsection{D2 --- courbe de capacit\'e : o\`u est le surapprentissage ?}")
+        out.append(r"\subsection{D2 --- capacity curve: where is the overfitting?}")
         seen_capacity_table = False
         for ds in sorted({str(r["dataset"]) for r in capacity}):
             sub_all = [r for r in capacity if r["dataset"] == ds]
@@ -476,24 +477,24 @@ def build_overfitting_tables(
             first_table = not seen_capacity_table
             seen_capacity_table = True
             out += _table(
-                r"$c$ & $\deg_{\min}$ & \% sans infl. & $n^{\mathrm{eff}}$ & 1 graine & "
+                r"$c$ & $\deg_{\min}$ & \% no infl. & $n^{\mathrm{eff}}$ & 1 seed & "
                 r"$E/\sum w$ & conf. & ECE & \textbf{bal\_acc}",
                 "lrrrrrrrr", body,
                 "" if not first_table else
-                r"\emph{\% sans infl.} : part des points non annot\'es qui ne re\c{c}oivent "
-                r"\emph{aucune} influence d'une graine (ligne nulle de $S$, pr\'ediction "
-                r"uniforme tranch\'ee par la seule r\`egle CMN) ; "
-                r"$n^{\mathrm{eff}}$ : nombre m\'edian de graines r\'eellement influentes, "
-                r"\`a comparer \`a $l$ ; \emph{1 graine} : part des points "
-                r"dont une seule graine capte plus de la moiti\'e de l'influence ; "
-                r"$E/\sum w$ : \'energie de Dirichlet normalis\'ee. "
-                r"$\star$ marque l'optimum de g\'en\'eralisation.",
+                r"\emph{\% no infl.}: share of the unlabeled points that receive "
+                r"\emph{no} influence from any seed (zero row of $S$, uniform prediction "
+                r"decided by the CMN rule alone); "
+                r"$n^{\mathrm{eff}}$: median number of truly influential seeds, "
+                r"to be compared with $l$; \emph{1 seed}: share of the points "
+                r"for which a single seed captures more than half of the influence; "
+                r"$E/\sum w$: normalized Dirichlet energy. "
+                r"$\star$ marks the generalization optimum.",
             )
 
-        # Lecture en deux regimes : a tres petite echelle le graphe se fragmente et
-        # l'« optimum » apparent n'est plus porte par la propagation mais par CMN. On
-        # calcule donc l'optimum restreint aux echelles numeriquement saines.
-        CLEAN = 5.0  # seuil, en %, de points sans influence tolere
+        # Two-regime reading: at a very small scale the graph fragments and the
+        # apparent "optimum" is no longer carried by the propagation but by CMN. The
+        # optimum restricted to the numerically sound scales is therefore computed.
+        CLEAN = 5.0  # tolerated threshold, in %, of points without influence
         notes: list[str] = []
         for ds in sorted({str(r["dataset"]) for r in capacity}):
             sub_all = [r for r in capacity if r["dataset"] == ds]
@@ -509,39 +510,39 @@ def build_overfitting_tables(
             worst = min(sub, key=lambda r: float(r["bal_acc_cmn_mean"]))
             c_lo, c_hi = float(sub[0]["sigma_factor"]), float(sub[-1]["sigma_factor"])
             notes.append(
-                r"\noindent Sur \textbf{" + tex_escape(ds) + r"}, la g\'en\'eralisation d\'ecrit "
-                r"bien une courbe en cloche entre $c=" + f"{c_lo:.2f}" + r"$ et $c=" + f"{c_hi:.2f}"
-                + r"$ : l'optimum num\'eriquement sain vaut "
-                + f"{float(best_clean['bal_acc_cmn_mean']):.3f}" + r" \`a $c=" 
-                + f"{float(best_clean['sigma_factor']):.2f}" + r"$ (avec "
+                r"\noindent On \textbf{" + tex_escape(ds) + r"}, generalization does "
+                r"follow a bell curve between $c=" + f"{c_lo:.2f}" + r"$ and $c=" + f"{c_hi:.2f}"
+                + r"$: the numerically sound optimum is "
+                + f"{float(best_clean['bal_acc_cmn_mean']):.3f}" + r" at $c="
+                + f"{float(best_clean['sigma_factor']):.2f}" + r"$ (with only "
                 + f"{float(best_clean.get('effective_seeds_median_mean') or 0):.1f}"
-                + r" graines effectives seulement sur " + f"{int(b_max)}" + r"), contre "
-                + f"{float(worst['bal_acc_cmn_mean']):.3f}" + r" \`a $c="
-                + f"{float(worst['sigma_factor']):.2f}" + r"$, soit un \'ecart de "
+                + r" effective seeds out of " + f"{int(b_max)}" + r"), versus "
+                + f"{float(worst['bal_acc_cmn_mean']):.3f}" + r" at $c="
+                + f"{float(worst['sigma_factor']):.2f}" + r"$, a gap of "
                 + f"{abs(float(best_clean['bal_acc_cmn_mean']) - float(worst['bal_acc_cmn_mean'])):.3f}"
-                + r" point de balanced accuracy \textbf{\`a donn\'ees et budget identiques} : "
-                + r"tout cet \'ecart est imputable au seul choix de l'\'echelle."
+                + r" balanced-accuracy points \textbf{with identical data and budget}: "
+                + r"this whole gap is due to the choice of the scale alone."
             )
             if float(best["sigma_factor"]) != float(best_clean["sigma_factor"]):
                 notes.append("")
                 notes.append(
-                    r"\noindent\emph{Mise en garde.} Le maximum brut du tableau se situe \`a une "
-                    r"\'echelle encore plus petite, "
+                    r"\noindent\emph{Caveat.} The raw maximum of the table lies at an "
+                    r"even smaller scale, "
                     r"$c=" + f"{float(best['sigma_factor']):.2f}" + r"$ ("
-                    + f"{float(best['bal_acc_cmn_mean']):.3f}" + r"), mais "
-                    + f"{100.0 * float(best.get('calib_degenerate_frac_mean') or 0.0):.0f}" 
-                    + r"\,\% des points n'y re\c{c}oivent aucune influence : "
-                    r"ce n'est plus le mod\`ele harmonique qui d\'ecide, c'est la "
-                    r"renormalisation CMN sur des lignes uniformes. Ce r\'egime est un artefact "
-                    r"de fragmentation du graphe, pas un r\'eglage recommandable, et nous "
-                    r"retenons $c=" + f"{float(best_clean['sigma_factor']):.2f}" + r"$."
+                    + f"{float(best['bal_acc_cmn_mean']):.3f}" + r"), but "
+                    + f"{100.0 * float(best.get('calib_degenerate_frac_mean') or 0.0):.0f}"
+                    + r"\% of the points receive no influence there: "
+                    r"it is no longer the harmonic model that decides, it is the CMN "
+                    r"renormalization of uniform rows. This regime is an artifact of the "
+                    r"fragmentation of the graph, not a recommendable setting, and we "
+                    r"keep $c=" + f"{float(best_clean['sigma_factor']):.2f}" + r"$."
                 )
             notes.append("")
         out += notes
 
-    # ---------------- D3 : optimisme de selection ----------------------------
+    # ---------------- D3: selection optimism ---------------------------------
     if optimism:
-        out.append(r"\subsection{D3 --- surapprentissage de la proc\'edure de s\'election}")
+        out.append(r"\subsection{D3 --- overfitting of the selection procedure}")
         body = []
         for ds in sorted({str(r["dataset"]) for r in optimism}):
             sub = [r for r in optimism if r["dataset"] == ds]
@@ -558,23 +559,23 @@ def build_overfitting_tables(
                 )
                 first = False
         out += _table(
-            r"\textbf{Jeu} & \textbf{configs. essay\'ees} & \textbf{config. au hasard} & "
-            r"$\mathbb{E}[\max_m]$ & \textbf{optimisme}",
+            r"\textbf{Dataset} & \textbf{configs. tried} & \textbf{random config.} & "
+            r"$\mathbb{E}[\max_m]$ & \textbf{optimism}",
             "llrrr", body,
-            r"Au plus petit budget d'annotation, par r\'e\'echantillonnage des scores externes "
-            r"r\'eellement observ\'es \`a l'Appendice 6. L'optimisme est l'\'ecart entre le maximum "
-            r"d'un balayage de $m$ configurations et le score d'une configuration prise au "
-            r"hasard : il cro\^it avec $m$ \emph{m\^eme si toutes les configurations se valent}.",
+            r"At the smallest labeling budget, by resampling the outer scores actually "
+            r"observed in Appendix 6. The optimism is the gap between the maximum of a "
+            r"sweep over $m$ configurations and the score of a configuration taken at "
+            r"random: it grows with $m$ \emph{even if all configurations are equally good}.",
         )
 
-    # ---------------- D4 : bruit d'etiquettes --------------------------------
+    # ---------------- D4: label noise ----------------------------------------
     if noise:
-        out.append(r"\subsection{D4 --- sensibilit\'e au bruit d'\'etiquettes}")
+        out.append(r"\subsection{D4 --- sensitivity to label noise}")
         rates = sorted({float(r["noise_rate"]) for r in noise})
         body = []
         for c in sorted({float(r["sigma_factor"]) for r in noise}):
-            # base et last restent bruts : soustraire une valeur arrondie a une valeur
-            # brute donnait un ecart faux d'une unite sur la derniere decimale.
+            # base and last stay raw: subtracting a rounded value from a raw value
+            # gave a gap off by one unit in the last decimal.
             cells, base, last = [], None, None
             for rt in rates:
                 m = [r for r in noise if float(r["sigma_factor"]) == c and float(r["noise_rate"]) == rt]
@@ -585,13 +586,13 @@ def build_overfitting_tables(
                 cells.append(fnum(v))
             drop = "--" if (base is None or last is None) else signed(last - base)
             body.append(f"{c:.2f} & " + " & ".join(cells) + f" & ${drop}$ " + r"\\")
-        hdr = r"$c$ & " + " & ".join([str(int(100 * r)) + r"\%" for r in rates]) + r" & \textbf{variation}"
+        hdr = r"$c$ & " + " & ".join([str(int(100 * r)) + r"\%" for r in rates]) + r" & \textbf{change}"
         out += _table(
             hdr, "l" + "r" * (len(rates) + 1), body,
-            r"Balanced accuracy de test en fonction de la part d'\'etiquettes de graines "
-            r"corrompues (une graine correcte par classe est toujours prot\'eg\'ee).",
+            r"Test balanced accuracy as a function of the share of corrupted seed labels "
+            r"(one correct seed per class is always protected).",
         )
-        # La hierarchie mesuree contredit l'intuition : on la rapporte telle quelle.
+        # The measured ordering contradicts intuition: it is reported as is.
         by_c = {}
         for c in sorted({float(r["sigma_factor"]) for r in noise}):
             m0 = [r for r in noise if float(r["sigma_factor"]) == c and float(r["noise_rate"]) == 0.0]
@@ -602,22 +603,22 @@ def build_overfitting_tables(
             c_frag = min(by_c, key=lambda c: c)
             c_worst = min(by_c, key=lambda c: by_c[c])
             out.append(
-                r"\noindent On attend d'ordinaire que le mod\`ele le plus flexible soit le plus "
-                r"fragile. \textbf{C'est l'inverse qui se produit ici} : \`a $c="
-                + f"{c_worst:.2f}" + r"$ (graphe lisse) la chute atteint $"
-                + signed(by_c[c_worst]) + r"$, contre $" + signed(by_c[c_frag])
-                + r"$ \`a $c=" + f"{c_frag:.2f}" + r"$. Deux m\'ecanismes se cumulent. "
-                r"\`A grande \'echelle, chaque point moyenne presque toutes les graines et une "
-                r"graine fausse d\'eplace en outre les masses de classe dont d\'epend CMN : "
-                r"l'erreur est globale. \`A petite \'echelle, son influence reste confin\'ee \`a sa "
-                r"composante, et les points sans influence n'en subissent rien. Cette pente "
-                r"mesure donc la \textbf{port\'ee} d'une erreur d'annotation, pas la capacit\'e."
+                r"\noindent One usually expects the most flexible model to be the most "
+                r"fragile. \textbf{The opposite happens here}: at $c="
+                + f"{c_worst:.2f}" + r"$ (smooth graph) the drop reaches $"
+                + signed(by_c[c_worst]) + r"$, versus $" + signed(by_c[c_frag])
+                + r"$ at $c=" + f"{c_frag:.2f}" + r"$. Two mechanisms add up. "
+                r"At a large scale, each point averages almost all the seeds and a wrong "
+                r"seed also shifts the class masses CMN depends on: the error is global. "
+                r"At a small scale, its influence stays confined to its component, and "
+                r"the points without influence are not affected at all. This slope "
+                r"therefore measures the \textbf{reach} of a labeling error, not the capacity."
             )
             out.append("")
 
-    # ---------------- D5 : stabilite -----------------------------------------
+    # ---------------- D5: stability ------------------------------------------
     if stability:
-        out.append(r"\subsection{D5 --- stabilit\'e entre tirages de graines}")
+        out.append(r"\subsection{D5 --- stability across seed draws}")
         body = []
         for r in sorted(stability, key=lambda r: float(r["sigma_factor"])):
             body.append(
@@ -626,15 +627,15 @@ def build_overfitting_tables(
             )
         n_draws = int(float(stability[0].get("n_draws", 0) or 0))
         out += _table(
-            r"$c$ & \textbf{d\'esaccord} & \textbf{points instables} & "
-            r"\textbf{\'e.-t. de la pr\'ecision}",
+            r"$c$ & \textbf{disagreement} & \textbf{unstable points} & "
+            r"\textbf{std of the accuracy}",
             "lrrr", body,
-            f"Sur {n_draws} tirages de l'ensemble annot" + r"\'e, \`a taille constante. "
-            r"\textbf{Ces trois quantit\'es ne consomment aucune \'etiquette de test} : elles "
-            r"restent calculables en situation r\'eelle, ce qui en fait les diagnostics les "
-            r"plus directement exploitables du rapport.",
+            f"Over {n_draws} draws of the labeled set" + r", at constant size. "
+            r"\textbf{These three quantities consume no test label}: they "
+            r"remain computable in a real setting, which makes them the most "
+            r"directly usable diagnostics of the report.",
         )
-        # Le minimum de desaccord tombe-t-il sur la meme echelle que l'optimum de test ?
+        # Does the disagreement minimum fall on the same scale as the test optimum?
         best_stab = min(stability, key=lambda r: float(r["disagreement_mean"]))
         c_stab = float(best_stab["sigma_factor"])
         cap_bin = [r for r in capacity if str(r["dataset"]) == "Geolife_bin"] if capacity else []
@@ -646,28 +647,28 @@ def build_overfitting_tables(
             ref = max(clean or sub, key=lambda r: float(r["bal_acc_cmn_mean"]))
             c_gen = float(ref["sigma_factor"])
             out.append(
-                r"\noindent\textbf{Le r\'esultat le plus utile du rapport.} Le minimum de "
-                r"d\'esaccord tombe \`a $c=" + f"{c_stab:.2f}" + r"$ ("
+                r"\noindent\textbf{The most useful result of the report.} The disagreement "
+                r"minimum falls at $c=" + f"{c_stab:.2f}" + r"$ ("
                 + f"{float(best_stab['disagreement_mean']):.3f}" + r"), " + (
-                    r"c'est-\`a-dire exactement \`a l'\'echelle qui maximise la "
-                    r"g\'en\'eralisation"
+                    r"that is exactly at the scale that maximizes "
+                    r"generalization"
                     if abs(c_stab - c_gen) < 1e-9 else
-                    r"\`a un cran de l'\'echelle $c=" + f"{c_gen:.2f}"
-                    + r"$ qui maximise la g\'en\'eralisation"
-                ) + r". La courbe de stabilit\'e est en U et son creux rep\`ere le bon r\'eglage "
-                r"\textbf{sans consommer la moindre \'etiquette de test} : c'est un crit\`ere de "
-                r"s\'election utilisable l\`a o\`u, pr\'ecis\'ement, on n'a pas de quoi valider."
+                    r"one step away from the scale $c=" + f"{c_gen:.2f}"
+                    + r"$ that maximizes generalization"
+                ) + r". The stability curve is U-shaped and its trough locates the right setting "
+                r"\textbf{without consuming a single test label}: it is a selection "
+                r"criterion usable precisely where there is nothing to validate with."
             )
             out.append("")
 
     # ---------------- Preventions --------------------------------------------
-    out.append(r"\subsection{Pr\'eventions}")
+    out.append(r"\subsection{Preventions}")
 
     if sigma_sel:
         body = []
-        for key, lab in (("fixed", r"$\sigma$ fix\'e ($c = 0{,}50$, Appendice 1)"),
-                         ("entropy", r"$\sigma$ par minimisation d'entropie (Appendice 3)"),
-                         ("heldout", r"$\sigma$ valid\'e sur trajectoires de graines (P2)")):
+        for key, lab in (("fixed", r"fixed $\sigma$ ($c = 0.50$, Appendix 1)"),
+                         ("entropy", r"$\sigma$ by entropy minimization (Appendix 3)"),
+                         ("heldout", r"$\sigma$ validated on seed trajectories (P2)")):
             accs = [float(r["bal_acc_" + key]) for r in sigma_sel]
             facs = [float(r["factor_" + key]) for r in sigma_sel]
             body.append(
@@ -675,12 +676,12 @@ def build_overfitting_tables(
                 f"{np.mean(accs):.3f} & {np.std(accs):.3f} " + r"\\"
             )
         out += _table(
-            r"\textbf{R\`egle de choix de $\sigma$} & $\bar{c}$ & \textbf{\'e.-t.} & "
-            r"\textbf{bal\_acc} & \textbf{\'e.-t.}",
+            r"\textbf{Rule for choosing $\sigma$} & $\bar{c}$ & \textbf{std} & "
+            r"\textbf{bal\_acc} & \textbf{std}",
             "lrrrr", body,
-            r"$\bar{c}$ : facteur $\sigma / d_{\mathrm{med}}$ moyen retenu par chaque r\`egle. "
-            r"Les trois r\`egles sont \'evalu\'ees sur les m\^emes plis et le m\^eme ensemble "
-            r"annot\'e : seul le choix de $\sigma$ diff\`ere.",
+            r"$\bar{c}$: mean factor $\sigma / d_{\mathrm{med}}$ selected by each rule. "
+            r"The three rules are evaluated on the same folds and the same labeled "
+            r"set: only the choice of $\sigma$ differs.",
         )
 
     if onese:
@@ -696,12 +697,12 @@ def build_overfitting_tables(
                 f"${signed(float(np.mean(o) - np.mean(a)))}$ & {100 * same:.0f}" + r"\% \\"
             )
         out += _table(
-            r"\textbf{Jeu} & \textbf{argmax} & \textbf{\'e.-t.} & \textbf{1-SE} & "
-            r"\textbf{\'e.-t.} & \textbf{\'ecart} & \textbf{m\^eme choix}",
+            r"\textbf{Dataset} & \textbf{argmax} & \textbf{std} & \textbf{1-SE} & "
+            r"\textbf{std} & \textbf{gap} & \textbf{same choice}",
             "lrrrrrr", body,
-            r"Score externe obtenu selon que la boucle interne retient l'argmax du score "
-            r"interne ou le mod\`ele le plus lisse \`a moins d'une erreur-type (P1), sur la "
-            r"grille et les plis de l'Appendice 6.",
+            r"Outer score obtained depending on whether the inner loop keeps the argmax of "
+            r"the inner score or the smoothest model within one standard error (P1), on "
+            r"the grid and folds of Appendix 6.",
         )
 
     if eps_rows:
@@ -717,16 +718,16 @@ def build_overfitting_tables(
             base = [r for r in sub_c if float(r["eps"]) == 0.0]
             gain = signed(float(best["bal_acc_mean"]) - float(base[0]["bal_acc_mean"])) if base else "--"
             body.append(f"{c:.2f} & " + " & ".join(cells) + f" & ${gain}$ " + r"\\")
-        hdr = r"$c$ & " + " & ".join([r"$\varepsilon=" + f"{e:g}$" for e in eps_vals]) + r" & \textbf{gain max}"
+        hdr = r"$c$ & " + " & ".join([r"$\varepsilon=" + f"{e:g}$" for e in eps_vals]) + r" & \textbf{max gain}"
         out += _table(
             hdr, "l" + "r" * (len(eps_vals) + 1), body,
-            r"R\'egularisation PageRank (P3) : chaque pas de marche al\'eatoire saute "
-            r"uniform\'ement avec probabilit\'e $\varepsilon$, ce qui emp\^eche la solution de se "
-            r"concentrer au voisinage imm\'ediat des graines.",
+            r"PageRank regularization (P3): each random-walk step jumps uniformly with "
+            r"probability $\varepsilon$, which prevents the solution from concentrating "
+            r"in the immediate neighbourhood of the seeds.",
         )
 
-    # ---------------- Commentaire calcule -------------------------------------
-    out.append(r"\subsection{Lecture des r\'esultats}")
+    # ---------------- Computed commentary --------------------------------------
+    out.append(r"\subsection{Reading the results}")
 
     if capacity:
         sub_all = [r for r in capacity if r["dataset"] == "Geolife_bin"]
@@ -738,50 +739,50 @@ def build_overfitting_tables(
             lo, hi = sub[0], sub[-1]
             n_lab = int(float(lo.get("n_labeled_mean") or b_max))
             out.append(
-                r"\textbf{La courbe de capacit\'e a bien deux branches.} "
-                r"\`A l'\'echelle la plus fine test\'ee ($c = " + f"{float(lo['sigma_factor']):.2f}" + r"$), "
-                r"le mod\`ele n'utilise plus que " + fnum(lo.get("effective_seeds_median_mean"), 1)
-                + f" graine(s) sur {n_lab} : il a d" + r"\'eg\'en\'er\'e en plus proche voisin, et sa "
-                r"balanced accuracy vaut " + fnum(lo.get("bal_acc_cmn_mean")) + r". \`A l'\'echelle la "
-                r"plus large ($c = " + f"{float(hi['sigma_factor']):.2f}" + r"$), "
-                + fnum(hi.get("effective_seeds_frac_mean"), 2) + r" des graines contribuent \`a chaque "
-                r"pr\'ediction, le mod\`ele est liss\'e jusqu'\`a l'ind\'ecision et la balanced accuracy "
-                r"tombe \`a " + fnum(hi.get("bal_acc_cmn_mean")) + r". L'optimum se situe \`a $c = "
+                r"\textbf{The capacity curve does have two branches.} "
+                r"At the finest scale tested ($c = " + f"{float(lo['sigma_factor']):.2f}" + r"$), "
+                r"the model uses only " + fnum(lo.get("effective_seeds_median_mean"), 1)
+                + f" seed(s) out of {n_lab}: it has degenerated" + r" into a nearest neighbour, and its "
+                r"balanced accuracy is " + fnum(lo.get("bal_acc_cmn_mean")) + r". At the "
+                r"largest scale ($c = " + f"{float(hi['sigma_factor']):.2f}" + r"$), "
+                + fnum(hi.get("effective_seeds_frac_mean"), 2) + r" of the seeds contribute to each "
+                r"prediction, the model is smoothed into indecision and the balanced accuracy "
+                r"drops to " + fnum(hi.get("bal_acc_cmn_mean")) + r". The optimum lies at $c = "
                 + f"{float(best['sigma_factor']):.2f}" + r"$ (" + fnum(best.get("bal_acc_cmn_mean"))
-                + r"), avec " + fnum(best.get("effective_seeds_median_mean"), 1) + r" graines effectives."
+                + r"), with " + fnum(best.get("effective_seeds_median_mean"), 1) + r" effective seeds."
             )
             out.append("")
-            # L'optimum brut peut tomber dans le regime ou le graphe est fragmente :
-            # on le signale et on retient l'optimum numeriquement sain.
+            # The raw optimum can fall in the regime where the graph is fragmented:
+            # it is flagged and the numerically sound optimum is kept.
             clean = [r for r in sub
                      if 100.0 * float(r.get("calib_degenerate_frac_mean") or 0.0) <= 5.0]
             best_clean = max(clean, key=lambda r: float(r["bal_acc_cmn_mean"])) if clean else best
             if float(best_clean["sigma_factor"]) != float(best["sigma_factor"]):
                 out.append(
-                    r"\textbf{Mais la branche gauche est en partie un artefact.} \`A $c = "
+                    r"\textbf{But the left branch is partly an artifact.} At $c = "
                     + f"{float(best['sigma_factor']):.2f}" + r"$, "
                     + f"{100.0 * float(best.get('calib_degenerate_frac_mean') or 0.0):.0f}"
-                    + r"\,\% des points non annot\'es ne re\c{c}oivent \emph{aucune} influence "
-                    r"d'une graine : leur ligne de $S$ est nulle et c'est la renormalisation CMN, "
-                    r"non le mod\`ele harmonique, qui tranche. Le gain apparent de la branche fine "
-                    r"se paie donc en couverture. L'optimum \textbf{num\'eriquement sain} --- "
-                    r"celui qui propage \`a plus de 95\,\% des points --- vaut "
-                    + fnum(best_clean.get("bal_acc_cmn_mean")) + r" \`a $c = "
-                    + f"{float(best_clean['sigma_factor']):.2f}" + r"$, et c'est ce r\'eglage que "
-                    r"nous recommandons : il est \`a " 
+                    + r"\% of the unlabeled points receive \emph{no} influence "
+                    r"from any seed: their row of $S$ is zero and it is the CMN renormalization, "
+                    r"not the harmonic model, that decides. The apparent gain of the fine branch "
+                    r"is therefore paid for in coverage. The \textbf{numerically sound} optimum --- "
+                    r"the one that propagates to more than 95\% of the points --- is "
+                    + fnum(best_clean.get("bal_acc_cmn_mean")) + r" at $c = "
+                    + f"{float(best_clean['sigma_factor']):.2f}" + r"$, and this is the setting "
+                    r"we recommend: it is "
                     + f"{abs(float(best_clean['bal_acc_cmn_mean']) - float(best['bal_acc_cmn_mean'])):.3f}"
-                    + r" point du maximum brut, bien en de\c{c}\`a de la dispersion entre plis."
+                    + r" points below the raw maximum, well within the spread across folds."
                 )
                 out.append("")
             if float(best_clean["sigma_factor"]) < 0.20:
                 out.append(
-                    r"\textbf{Cons\'equence directe pour l'Appendice 6.} L'optimum empirique "
-                    r"($c = " + f"{float(best_clean['sigma_factor']):.2f}" + r"$) se trouve \textbf{en "
-                    r"dehors} de la grille $[0{,}20;\ 0{,}70]$ balay\'ee par la validation crois\'ee. "
-                    r"Celle-ci a donc correctement s\'electionn\'e le meilleur \'el\'ement de sa grille, "
-                    r"mais la grille ne contenait pas l'optimum : \emph{valider ne corrige pas un "
-                    r"espace de recherche mal centr\'e}. C'est la recommandation la plus "
-                    r"actionnable de ce rapport --- \'etendre la grille de l'Appendice 6 vers le bas."
+                    r"\textbf{Direct consequence for Appendix 6.} The empirical optimum "
+                    r"($c = " + f"{float(best_clean['sigma_factor']):.2f}" + r"$) lies \textbf{outside} "
+                    r"the grid $[0.20, 0.70]$ swept by the cross-validation. "
+                    r"The latter therefore correctly selected the best element of its grid, "
+                    r"but the grid did not contain the optimum: \emph{validating does not fix a "
+                    r"badly centred search space}. This is the most actionable "
+                    r"recommendation of this report --- extend the grid of Appendix 6 downwards."
                 )
                 out.append("")
 
@@ -789,45 +790,45 @@ def build_overfitting_tables(
         accs = {k: float(np.mean([float(r["bal_acc_" + k]) for r in sigma_sel]))
                 for k in ("fixed", "entropy", "heldout")}
         best_k = max(accs, key=lambda k: accs[k])
-        names = {"fixed": r"le $\sigma$ fix\'e \`a la main",
-                 "entropy": r"le $\sigma$ appris par minimisation d'entropie",
-                 "heldout": r"le $\sigma$ valid\'e sur des trajectoires de graines"}
+        names = {"fixed": r"the hand-fixed $\sigma$",
+                 "entropy": r"the $\sigma$ learned by entropy minimization",
+                 "heldout": r"the $\sigma$ validated on seed trajectories"}
         fac_e = float(np.mean([float(r["factor_entropy"]) for r in sigma_sel]))
-        txt = (r"\textbf{Choix de $\sigma$.} La meilleure des trois r\`egles est " + names[best_k]
-               + f" ({accs[best_k]:.3f}). La minimisation d'entropie d" + r"\'eplace $\sigma$ de "
-               r"$0{,}50\,d_{\mathrm{med}}$ vers $" + f"{fac_e:.3f}" + r"\,d_{\mathrm{med}}$, soit vers "
-               r"un graphe nettement plus local, ce qui ")
+        txt = (r"\textbf{Choice of $\sigma$.} The best of the three rules is " + names[best_k]
+               + f" ({accs[best_k]:.3f}). Entropy minimization moves" + r" $\sigma$ from "
+               r"$0.50\,d_{\mathrm{med}}$ to $" + f"{fac_e:.3f}" + r"\,d_{\mathrm{med}}$, i.e. towards "
+               r"a markedly more local graph, which ")
         if accs["entropy"] > accs["fixed"]:
-            txt += (r"\textbf{am\'eliore} la g\'en\'eralisation de " + signed(accs["entropy"] - accs["fixed"])
-                    + r". Le crit\`ere d'entropie n'utilisant aucune \'etiquette, ce r\'esultat ne tient "
-                    r"pas \`a une fuite : il indique que, sur ces donn\'ees, confiance et justesse "
-                    r"vont dans le m\^eme sens sur une large plage d'\'echelles, et que la valeur "
-                    r"$c = 0{,}50$ h\'erit\'ee de l'Appendice 1 est trop grande.")
+            txt += (r"\textbf{improves} generalization by " + signed(accs["entropy"] - accs["fixed"])
+                    + r". Since the entropy criterion uses no label, this result is not due "
+                    r"to a leak: it indicates that, on these data, confidence and correctness "
+                    r"go the same way over a wide range of scales, and that the value "
+                    r"$c = 0.50$ inherited from Appendix 1 is too large.")
         else:
-            txt += (r"\textbf{d\'egrade} la g\'en\'eralisation de " + signed(accs["entropy"] - accs["fixed"])
-                    + r" : minimiser la confiance moyenne conduit ici \`a un mod\`ele p\'eremptoire "
-                    r"et faux, ce qui est la d\'efinition m\^eme du surapprentissage d'un objectif "
-                    r"de substitution.")
+            txt += (r"\textbf{degrades} generalization by " + signed(accs["entropy"] - accs["fixed"])
+                    + r": maximizing the mean confidence leads here to a peremptory and wrong "
+                    r"model, which is the very definition of overfitting a surrogate "
+                    r"objective.")
         out.append(txt)
         out.append("")
 
     if onese:
         a = float(np.nanmean([float(r["argmax_outer"]) for r in onese if r["argmax_outer"] is not None]))
         o = float(np.nanmean([float(r["onese_outer"]) for r in onese if r["onese_outer"] is not None]))
-        txt = (r"\textbf{La r\`egle du 1-\'ecart-type ne s'applique pas \`a l'aveugle.} Elle "
-               + (r"am\'eliore" if o > a else r"d\'egrade") + r" le score externe de "
-               + signed(o - a) + r" en moyenne. ")
+        txt = (r"\textbf{The one-standard-error rule cannot be applied blindly.} It "
+               + (r"improves" if o > a else r"degrades") + r" the outer score by "
+               + signed(o - a) + r" on average. ")
         if o <= a:
-            txt += (r"Ce r\'esultat n\'egatif est coh\'erent avec la courbe de capacit\'e : la r\`egle "
-                    r"postule que le risque dominant est le surapprentissage et pousse donc vers "
-                    r"des mod\`eles plus liss\'es ; or sur ces donn\'ees, avec des plis de "
-                    r"trajectoires disjointes, le risque dominant est l'inverse --- un graphe trop "
-                    r"liss\'e m\'elange les classes. \textbf{Une heuristique de r\'egularisation se "
-                    r"v\'erifie, elle ne se pr\'esuppose pas} : c'est pr\'ecis\'ement ce que permettent "
-                    r"les instruments de mesure d\'ecrits plus haut.")
+            txt += (r"This negative result is consistent with the capacity curve: the rule "
+                    r"assumes that the dominant risk is overfitting and therefore pushes towards "
+                    r"smoother models; yet on these data, with disjoint-trajectory folds, the "
+                    r"dominant risk is the opposite --- an over-smoothed graph mixes the "
+                    r"classes. \textbf{A regularization heuristic must be checked, not "
+                    r"presupposed}: this is precisely what the measurement instruments "
+                    r"described above make possible.")
         else:
-            txt += (r"Elle r\'eduit la variance de s\'election sans co\^uter de performance : elle "
-                    r"peut \^etre adopt\'ee par d\'efaut sur ces donn\'ees.")
+            txt += (r"It reduces the selection variance at no cost in performance: it "
+                    r"can be adopted by default on these data.")
         out.append(txt)
         out.append("")
 
@@ -842,18 +843,18 @@ def build_overfitting_tables(
             worst = min(slopes, key=lambda t: t[1])
             best_r = max(slopes, key=lambda t: t[1])
             out.append(
-                r"\textbf{Bruit d'\'etiquettes.} La variation de performance sous bruit maximal va "
-                r"de " + signed(best_r[1]) + r" ($c = " + f"{best_r[0]:.2f}" + r"$) \`a "
-                + signed(worst[1]) + r" ($c = " + f"{worst[0]:.2f}" + r"$), et l'ordre "
-                r"\textbf{contredit l'intuition} : c'est le graphe le plus liss\'e, non le plus "
-                r"flexible, qui s'effondre le premier. La raison tient \`a la port\'ee de l'erreur. "
-                r"\`A grande \'echelle une graine fausse est lue par tous les points et fausse en "
-                r"outre les masses de classe dont d\'epend CMN ; \`a petite \'echelle elle ne "
-                r"contamine que sa composante. Il ne faut donc pas lire cette pente comme une "
-                r"mesure de capacit\'e, mais comme la \textbf{port\'ee} d'une erreur d'annotation "
-                r"--- une information distincte, et directement utile pour dimensionner le "
-                r"contr\^ole qualit\'e d'une campagne d'annotation : plus le graphe est liss\'e, "
-                r"plus il faut que les graines soient s\^ures."
+                r"\textbf{Label noise.} The performance change under maximal noise ranges "
+                r"from " + signed(best_r[1]) + r" ($c = " + f"{best_r[0]:.2f}" + r"$) to "
+                + signed(worst[1]) + r" ($c = " + f"{worst[0]:.2f}" + r"$), and the ordering "
+                r"\textbf{contradicts intuition}: it is the smoothest graph, not the most "
+                r"flexible one, that collapses first. The reason lies in the reach of the error. "
+                r"At a large scale a wrong seed is read by every point and also distorts "
+                r"the class masses CMN depends on; at a small scale it only "
+                r"contaminates its component. This slope must therefore not be read as a "
+                r"measure of capacity, but as the \textbf{reach} of a labeling error "
+                r"--- a distinct piece of information, directly useful to size the "
+                r"quality control of a labeling campaign: the smoother the graph, "
+                r"the more reliable the seeds must be."
             )
             out.append("")
 
@@ -864,12 +865,12 @@ def build_overfitting_tables(
         out.append(r"\centering")
         out.append(r"\includegraphics[width=\textwidth]{../results/figures/appendix7_geolife_overfitting.pdf}")
         out.append(
-            r"\caption{Synth\`ese. \textbf{(1)} Capacit\'e effective et g\'en\'eralisation en "
-            r"fonction de $\sigma$. \textbf{(2)} Confiance annonc\'ee contre pr\'ecision r\'eelle ; "
-            r"l'aire orang\'ee est l'exc\`es de confiance. \textbf{(3)} Optimisme de s\'election en "
-            r"fonction du nombre de configurations essay\'ees. \textbf{(4)} Sensibilit\'e au bruit "
-            r"d'\'etiquettes. \textbf{(5)} Stabilit\'e entre tirages de graines, diagnostic sans "
-            r"\'etiquette de test. \textbf{(6)} Effet compar\'e des trois pr\'eventions.}"
+            r"\caption{Summary. \textbf{(1)} Effective capacity and generalization as a "
+            r"function of $\sigma$. \textbf{(2)} Stated confidence versus actual accuracy; "
+            r"the orange area is the excess confidence. \textbf{(3)} Selection optimism as a "
+            r"function of the number of configurations tried. \textbf{(4)} Sensitivity to label "
+            r"noise. \textbf{(5)} Stability across seed draws, a diagnostic without any "
+            r"test label. \textbf{(6)} Compared effect of the three preventions.}"
         )
         out.append(r"\end{figure}")
         out.append("")
@@ -878,18 +879,317 @@ def build_overfitting_tables(
 
 
 # =============================================================================
+# Concentric Circles report (Appendix 8)
+# =============================================================================
+def _noise_key(ds: str) -> str:
+    """'Circles_0.10' -> '0.10': short key used by the report's \\val macro."""
+    return ds.split("_", 1)[1] if "_" in ds else ds
+
+
+def build_circles_values(
+    summary: list[dict[str, Any]],
+    report: dict[str, Any],
+    graph_cut: list[dict[str, Any]],
+) -> str:
+    """
+    Write every value quoted in the report text as a `\\val{noise}{budget}{key}` macro.
+    The hand-written text only calls these macros, so it stays exact when the experiment
+    is re-run. A missing key prints a bold "??" and emits a LaTeX warning instead of
+    silently disappearing.
+    """
+    out = [
+        "% Generated by docs/build_report.py: do not edit by hand.",
+        r"\makeatletter",
+        r"\newcommand{\val}[3]{\ifcsname val@#1@#2@#3\endcsname\csname val@#1@#2@#3\endcsname"
+        r"\else\textbf{??}\PackageWarning{values}{missing value: #1/#2/#3}\fi}",
+    ]
+
+    surf: dict[tuple[str, str], list[float]] = {}
+
+    def put(ds: str, b: str, key: str, text: str) -> None:
+        out.append(r"\expandafter\def\csname val@" + f"{ds}@{b}@{key}" + r"\endcsname{" + text + "}")
+
+    for r in summary:
+        ds = _noise_key(str(r["dataset"]))
+        b = budget_label(r["budget"])
+        nested = r.get(f"nested_{CRIT}_mean")
+        onenn = r.get(f"onenn_{CRIT}_mean")
+        put(ds, b, "nested", fnum(nested))
+        put(ds, b, "nestedsd", fnum(r.get(f"nested_{CRIT}_std")))
+        put(ds, b, "oracle", fnum(r.get(f"oracle_{CRIT}_mean")))
+        put(ds, b, "gap", fnum(r.get(f"selection_gap_{CRIT}_mean")))
+        put(ds, b, "onenn", fnum(onenn))
+        if nested is not None and onenn is not None:
+            put(ds, b, "delta", signed(float(nested) - float(onenn)))
+        put(ds, b, "dense", fnum(r.get("fixed_phase1_dense_outer_mean")))
+        put(ds, b, "knn", fnum(r.get("fixed_phase4_knn10_outer_mean")))
+        put(ds, b, "random", fnum(r.get("grid_mean_outer_mean")))
+        put(ds, b, "worst", fnum(r.get("grid_min_outer_mean")))
+        if r.get("fixed_phase1_dense_outer_mean") is not None and nested is not None:
+            put(ds, b, "gaindense", signed(float(nested) - float(r["fixed_phase1_dense_outer_mean"])))
+        if r.get("grid_mean_outer_mean") is not None and nested is not None:
+            put(ds, b, "gainrandom", signed(float(nested) - float(r["grid_mean_outer_mean"])))
+        put(ds, b, "loo", fnum(r.get("loo_outer_mean")))
+        if r.get("loo_minus_nested_mean") is not None:
+            put(ds, b, "loodiff", signed(float(r["loo_minus_nested_mean"])))
+            put(ds, b, "loodiffsd", fnum(r.get("loo_minus_nested_std")))
+        put(ds, b, "loocmn", f"{100 * float(r.get('loo_rule_cmn_frac') or 0):.0f}")
+        put(ds, b, "ties", fnum(r.get("n_tied_top_mean"), 1))
+        put(ds, b, "tiesfrac", f"{100 * float(r.get('frac_selections_tied') or 0):.0f}")
+        put(ds, b, "tiespread", fnum(r.get("tied_outer_spread_mean")))
+        put(ds, b, "edge", f"{100 * float(r.get('frac_selected_at_sigma_edge') or 0):.0f}")
+        put(ds, b, "modal", tex_escape(str(r.get("modal_config", "--"))))
+        put(ds, b, "modalfreq", f"{100 * float(r.get('modal_config_freq') or 0):.0f}")
+        put(ds, b, "rule", tex_escape(str(r.get("modal_rule", "--"))))
+        put(ds, b, "rulefreq", f"{100 * float(r.get('modal_rule_freq') or 0):.0f}")
+        put(ds, b, "labstd", f"{float(r.get('labels_consulted_standard') or 0):.0f}")
+        put(ds, b, "ncand", f"{int(float(r.get('n_candidates') or 0))}")
+        for rule in ("thresh", "cmn"):
+            put(ds, b, f"nested{rule}", fnum(r.get(f"nested_{CRIT}_{rule}_mean")))
+        put(ds, b, "sigmamed", fnum(r.get("sigma_factor_median"), 2))
+
+    # Range of the inner score surface (CMN): measures how flat it is.
+    for r in read_csv(METRICS / "appendix8_circles_cv_surface.csv"):
+        ds, b_lab = _noise_key(str(r["dataset"])), budget_label(r["budget"])
+        surf.setdefault((ds, b_lab), []).append(float(r["inner_cmn_mean"]))
+    for (ds, b_lab), vals in surf.items():
+        put(ds, b_lab, "innermin", fnum(min(vals), 2))
+        put(ds, b_lab, "innermax", fnum(max(vals), 2))
+
+    # Score published by Phase 1 (c = 0.25, dense graph, l = 4), for comparison.
+    for r in read_csv(METRICS / "phase1_summary.csv"):
+        if str(r.get("dataset")) == "Concentric Circles":
+            put("phase1", str(int(float(r["l"]))), "cmn", fnum(r.get("acc_cmn_mean")))
+            put("phase1", str(int(float(r["l"]))), "thresh", fnum(r.get("acc_thresh_mean")))
+
+    for name, d in report.get("datasets", {}).items():
+        ds = _noise_key(name)
+        if d.get("bayes_bal_acc") is not None:
+            put(ds, "all", "bayes", fnum(d["bayes_bal_acc"]))
+        meta = d.get("meta", {})
+        put(ds, "all", "dmed", f"{float(meta.get('d_med', float('nan'))):.3f}")
+        put(ds, "all", "solves", f"{int(meta.get('n_harmonic_solves', 0)):,}".replace(",", r"\,"))
+        put(ds, "all", "loosolves", f"{int(meta.get('n_loo_solves', 0)):,}".replace(",", r"\,"))
+        put(ds, "all", "time", f"{float(meta.get('elapsed_nested_sec', 0)) + float(meta.get('elapsed_loo_sec', 0)):.0f}")
+    for r in graph_cut:
+        ds = _noise_key(str(r["dataset"]))
+        key = f"{float(r['sigma_factor']):.2f}|{r['graph']}"
+        put(ds, key, "cut", f"{100 * float(r['cross_weight_frac']):.2f}")
+        put(ds, key, "comp", str(int(float(r["n_components"]))))
+        put(ds, key, "degmin", f"{float(r['deg_min']):.1e}")
+    put("run", "all", "time", f"{float(report.get('elapsed_sec', 0)) / 60:.0f}")
+    put("run", "all", "outer", str(report.get("n_outer", "?")))
+    put("run", "all", "inner", str(report.get("n_inner", "?")))
+    put("run", "all", "draws", str(report.get("n_label_draws", "?")))
+    grid = report.get("grid", {})
+    n_cfg = len(grid.get("sigma_factors", [])) * len(grid.get("k_values", []))
+    put("run", "all", "ncfg", str(n_cfg))
+    put("run", "all", "ncand", str(2 * n_cfg))
+    out.append(r"\makeatother")
+    return "\n".join(out) + "\n"
+
+
+def build_circles_tables(
+    summary: list[dict[str, Any]],
+    report: dict[str, Any],
+    graph_cut: list[dict[str, Any]],
+) -> str:
+    """Result tables of Appendix 8 and its two figures, read from the CSVs."""
+    out: list[str] = []
+    datasets = list(dict.fromkeys(str(r["dataset"]) for r in summary))
+
+    def rows_of(ds: str) -> list[dict[str, Any]]:
+        return sorted([r for r in summary if r["dataset"] == ds], key=lambda r: budget_sort_key(r["budget"]))
+
+    def ds_label(ds: str) -> str:
+        return r"noise " + _noise_key(ds)
+
+    # ---------------- Table A: nested estimate ---------------------------------
+    body = []
+    for ds in datasets:
+        for i, r in enumerate(rows_of(ds)):
+            nested, onenn = r.get(f"nested_{CRIT}_mean"), r.get(f"onenn_{CRIT}_mean")
+            delta = None if nested is None or onenn is None else float(nested) - float(onenn)
+            body.append(
+                f"{ds_label(ds) if i == 0 else ''} & {budget_label(r['budget'])} & "
+                f"{fnum(nested)} $\\pm$ {fnum(r.get(f'nested_{CRIT}_std'))} & "
+                f"{fnum(r.get(f'oracle_{CRIT}_mean'))} & "
+                f"${signed(float(r.get(f'selection_gap_{CRIT}_mean') or 0))}$ & "
+                f"{fnum(onenn)} & {'' if delta is None else '$' + signed(delta) + '$'} " + r"\\"
+            )
+        if ds != datasets[-1]:
+            body.append(r"\midrule")
+    out.append(r"\subsection{Nested estimate, oracle and supervised reference}")
+    out.append(r"\label{sec:tab-nested}")
+    out += _table(
+        r"\textbf{Dataset} & $l$ & \textbf{nested} & \textbf{oracle} & \textbf{gap} & "
+        r"\textbf{1-NN} & $\Delta_{\text{1-NN}}$",
+        "llrrrrr", body,
+        r"Balanced accuracy on the outer test fold, mean $\pm$ standard deviation over "
+        r"(outer folds $\times$ draws of $L$). \textbf{Gap}: oracle $-$ nested, "
+        r"the optimism one would grant oneself by choosing the configuration on the test set. "
+        r"$\Delta_{\text{1-NN}}$: nested $-$ 1-NN trained on the same $L$.",
+    )
+
+    # ---------------- Table B: fixed settings and budget-consistent selection --
+    body = []
+    for ds in datasets:
+        for i, r in enumerate(rows_of(ds)):
+            loo = r.get("loo_outer_mean")
+            body.append(
+                f"{ds_label(ds) if i == 0 else ''} & {budget_label(r['budget'])} & "
+                f"{fnum(r.get(f'nested_{CRIT}_mean'))} & "
+                f"{fnum(r.get('fixed_phase1_dense_outer_mean'))} & "
+                f"{fnum(r.get('fixed_phase4_knn10_outer_mean'))} & "
+                f"{fnum(r.get('grid_mean_outer_mean'))} & "
+                f"{fnum(r.get('grid_min_outer_mean'))} & "
+                f"{fnum(loo) if loo is not None else '--'} & "
+                f"{'$' + signed(float(r['loo_minus_nested_mean'])) + '$' if r.get('loo_minus_nested_mean') is not None else '--'} "
+                + r"\\"
+            )
+        if ds != datasets[-1]:
+            body.append(r"\midrule")
+    out.append(r"\subsection{What selection is worth: hand-fixed settings, chance and budget-consistent selection}")
+    out.append(r"\label{sec:tab-fixed}")
+    out.append(r"{\setlength{\tabcolsep}{4.5pt}")
+    out += _table(
+        r"\textbf{Dataset} & $l$ & \textbf{nested} & \textbf{dense 0.25} & \textbf{$k$NN10 0.25} & "
+        r"\textbf{random} & \textbf{worst} & \textbf{$L$ only} & \textbf{$L$ only $-$ nest.}",
+        "llrrrrrrr", body,
+        r"All columns are computed on the \emph{same} outer folds and the "
+        r"\emph{same} labeled sets. \textbf{dense 0.25} and \textbf{$k$NN10 0.25}: "
+        r"settings fixed by hand in Phases 1--2 and 4 ($\sigma = 0.25\,\dmed$, CMN "
+        r"rule). \textbf{random} / \textbf{worst}: mean and minimum of the outer score over the "
+        r"candidates of the grid. \textbf{$L$ only}: budget-consistent selection, which only "
+        r"reads the $l$ labels of $L$ (\S\ref{sec:loo}); impossible at $l = 2$ and "
+        r"pointless when the whole fold is labeled.",
+    )
+    out.append("}")
+
+    # ---------------- Table C: selection diagnostics ---------------------------
+    body = []
+    for ds in datasets:
+        for i, r in enumerate(rows_of(ds)):
+            body.append(
+                f"{ds_label(ds) if i == 0 else ''} & {budget_label(r['budget'])} & "
+                f"{fnum(r.get('n_tied_top_mean'), 1)} & "
+                f"{100 * float(r.get('frac_selections_tied') or 0):.0f}" + r"\% & "
+                f"{fnum(r.get('tied_outer_spread_mean'))} & "
+                f"{tex_escape(str(r.get('modal_config', '--')))} ({100 * float(r.get('modal_config_freq') or 0):.0f}" + r"\%) & "
+                f"{tex_escape(str(r.get('modal_rule', '--')))} ({100 * float(r.get('modal_rule_freq') or 0):.0f}" + r"\%) & "
+                f"{100 * float(r.get('frac_selected_at_sigma_edge') or 0):.0f}" + r"\% \\"
+            )
+        if ds != datasets[-1]:
+            body.append(r"\midrule")
+    n_cand = int(float(summary[0].get("n_candidates") or 0)) if summary else 0
+    out.append(r"\subsection{Selection diagnostics}")
+    out.append(r"\label{sec:tab-diag}")
+    out.append(r"{\setlength{\tabcolsep}{4.5pt}")
+    out += _table(
+        r"\textbf{Dataset} & $l$ & \textbf{tied} & \textbf{tied sel.} & "
+        r"\textbf{spread} & \textbf{modal config.} & \textbf{modal rule} & \textbf{edge}",
+        "llrrrlll", body,
+        r"\textbf{tied}: mean number of candidates (out of " + str(n_cand) + r") tied "
+        r"at the top of the inner score. \textbf{tied sel.}: share of the selections where "
+        r"more than one candidate is at the top. \textbf{spread}: mean max $-$ min gap of the "
+        r"\emph{outer} score among these tied candidates, i.e. what the arbitrary tie-break "
+        r"can win or lose. \textbf{edge}: share of the selections where "
+        r"the selected $c$ is an end point of the grid.",
+    )
+    out.append("}")
+
+    if graph_cut:
+        ds_g = list(dict.fromkeys(str(r["dataset"]) for r in graph_cut))
+        graphs = [("dense", "dense"), ("knn10", r"$k$NN10")]
+        body = []
+        for c in sorted({float(r["sigma_factor"]) for r in graph_cut}):
+            cells = []
+            for ds in ds_g:
+                for g, _ in graphs:
+                    m = [r for r in graph_cut if r["dataset"] == ds and r["graph"] == g
+                         and abs(float(r["sigma_factor"]) - c) < 1e-12]
+                    cells.append(f"{100 * float(m[0]['cross_weight_frac']):.2f}" if m else "--")
+            body.append(f"{c:.2f} & " + " & ".join(cells) + r" \\")
+        ng = len(graphs)
+        hdr = (
+            " & " + " & ".join(r"\multicolumn{" + str(ng) + r"}{c}{\textbf{" + ds_label(ds) + "}}" for ds in ds_g)
+            + r" \\ " + " ".join(
+                r"\cmidrule(lr){" + f"{2 + i * ng}-{1 + (i + 1) * ng}" + "}" for i in range(len(ds_g))
+            )
+            + r" $c$ & " + " & ".join(lab for _ in ds_g for _, lab in graphs)
+        )
+        out.append(r"\subsection{Graph geometry: weight crossing the gap between the rings}")
+        out.append(r"\label{sec:tab-cut}")
+        out += [r"{\footnotesize\setlength{\tabcolsep}{4pt}"]
+        out += _table(
+            hdr, "l" + "r" * (len(ds_g) * len(graphs)), body,
+            r"Mean share (in \%) of the edge weight of a point that links it to the other "
+            r"ring: $\frac{1}{n}\sum_i \sum_{j:\,y_j \neq y_i} w_{ij} / \sum_j w_{ij}$. "
+            r"\emph{A posteriori} diagnostic: it reads the labels of all the points and "
+            r"takes part in no selection.",
+        )
+        out.append("}")
+
+    for stem, cap in (
+        ("appendix8_circles_cv_diagnostics",
+         r"One row per noise level. \textbf{Left}: the data. \textbf{Centre}: mean inner "
+         r"score (CMN) over the $(c, \text{graph})$ grid at the budget $l = 4$ of Phases 1--2; "
+         r"red frames: optimum (possibly tied), dotted white frame: hand-fixed "
+         r"setting $c = 0.25$, dense. \textbf{Right}: estimators compared on the same folds "
+         r"and the same labeled sets."),
+        ("appendix8_circles_cv_problems",
+         r"Diagnostics of the limitations. \textbf{Left}: tied candidates at the top of the inner "
+         r"loop (log scale). \textbf{Centre}: selection frequency of each factor $c$. "
+         r"\textbf{Right}: outer-score gap between the budget-consistent selection and the "
+         r"standard CV, mean $\pm$ standard deviation over folds and draws."),
+    ):
+        fig = PROJECT_ROOT / "results" / "figures" / f"{stem}.pdf"
+        if fig.exists():
+            out += [
+                r"\begin{figure}[htbp]",
+                r"\centering",
+                r"\includegraphics[width=\textwidth]{../results/figures/" + stem + ".pdf}",
+                r"\caption{" + cap + "}",
+                r"\label{fig:" + stem.split("_")[-1] + "}",
+                r"\end{figure}",
+                "",
+            ]
+    return "\n".join(out) + "\n"
+
+
+def _build_circles_report(make_pdf: bool) -> None:
+    """Generate values and tables, then compile the Concentric Circles report."""
+    summary = read_csv(METRICS / "appendix8_circles_cv_summary.csv")
+    graph_cut = read_csv(METRICS / "appendix8_circles_graph_cut.csv")
+    rp = METRICS / "appendix8_circles_cv_report.json"
+    report = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else {}
+    if not summary:
+        print("[ERROR] appendix8_circles_cv_summary.csv missing or empty.\n"
+              "        Run first: python main.py --phase cvcircles", file=sys.stderr)
+        return
+    for name, text in (("report_cv_circles_values.tex", build_circles_values(summary, report, graph_cut)),
+                       ("report_cv_circles_tables.tex", build_circles_tables(summary, report, graph_cut))):
+        (DOCS / name).write_text(text, encoding="utf-8")
+        print(f"  [OK] {DOCS / name} ({len(text.splitlines())} lines)")
+    if make_pdf:
+        pdf = compile_pdf("report_cv_circles.tex", "REPORT_CV_CIRCLES.pdf")
+        if pdf is not None:
+            print(f"  [OK] {pdf} ({pdf.stat().st_size / 1024.0:.0f} KB)")
+
+
+# =============================================================================
 # Compilation
 # =============================================================================
-def compile_pdf(tex_name: str = "rapport_cv.tex", out_name: str = "RAPPORT_CV_GEOLIFE.pdf") -> Path | None:
+def compile_pdf(tex_name: str = "report_cv.tex", out_name: str = "REPORT_CV_GEOLIFE.pdf") -> Path | None:
     """
-    Compile le rapport avec pdflatex (deux passes) et renomme le PDF produit.
+    Compile the report with pdflatex (two passes) and rename the produced PDF.
 
-    Les fichiers auxiliaires (.aux, .log, .out, .toc) sont supprimes a la fin pour ne
-    pas polluer `docs/`. Retourne le chemin du PDF, ou None si pdflatex est absent.
+    The auxiliary files (.aux, .log, .out, .toc) are deleted at the end so as not to
+    clutter `docs/`. Returns the path of the PDF, or None if pdflatex is missing.
     """
     pdflatex = shutil.which("pdflatex") or "/Library/TeX/texbin/pdflatex"
     if not Path(pdflatex).exists():
-        print("[ERREUR] pdflatex introuvable : impossible de compiler le PDF.", file=sys.stderr)
+        print("[ERROR] pdflatex not found: cannot compile the PDF.", file=sys.stderr)
         return None
 
     for p in range(1, 3):
@@ -899,16 +1199,16 @@ def compile_pdf(tex_name: str = "rapport_cv.tex", out_name: str = "RAPPORT_CV_GE
             capture_output=True,
             text=True,
             encoding="utf-8",
-            # pdflatex emet parfois des octets non UTF-8 (noms de polices, messages
-            # systeme) : on remplace plutot que de faire echouer la compilation.
+            # pdflatex sometimes emits non-UTF-8 bytes (font names, system
+            # messages): they are replaced rather than failing the compilation.
             errors="replace",
         )
         if proc.returncode != 0:
-            print(f"[ERREUR] pdflatex a echoue a la passe {p}.", file=sys.stderr)
+            print(f"[ERROR] pdflatex failed at pass {p}.", file=sys.stderr)
             tail = [ln for ln in proc.stdout.splitlines() if ln.startswith("!") or "l." in ln[:4]]
             print("\n".join(tail[-30:]) or proc.stdout[-3000:], file=sys.stderr)
             return None
-        print(f"  passe {p}/2 : OK")
+        print(f"  pass {p}/2: OK")
 
     produced = DOCS / tex_name.replace(".tex", ".pdf")
     final = DOCS / out_name
@@ -922,7 +1222,7 @@ def compile_pdf(tex_name: str = "rapport_cv.tex", out_name: str = "RAPPORT_CV_GE
 
 
 def _build_cv_report(make_pdf: bool) -> None:
-    """Genere le fragment de tableaux puis compile le rapport de validation croisee."""
+    """Generate the table fragment, then compile the cross-validation report."""
     summary = read_csv(METRICS / "appendix6_geolife_cv_summary.csv")
     selection = read_csv(METRICS / "appendix6_geolife_cv_selection.csv")
     protocols = read_csv(METRICS / "appendix6_geolife_cv_protocols.csv")
@@ -930,22 +1230,22 @@ def _build_cv_report(make_pdf: bool) -> None:
     report = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else {}
 
     if not summary:
-        print("[ERREUR] appendix6_geolife_cv_summary.csv absent ou vide.\n"
-              "         Lancer d'abord : python main.py --phase cv", file=sys.stderr)
+        print("[ERROR] appendix6_geolife_cv_summary.csv missing or empty.\n"
+              "        Run first: python main.py --phase cv", file=sys.stderr)
         return
 
     frag = build_tables_tex(summary, selection, protocols, report)
-    frag_path = DOCS / "rapport_cv_tables.tex"
+    frag_path = DOCS / "report_cv_tables.tex"
     frag_path.write_text(frag, encoding="utf-8")
-    print(f"  [OK] {frag_path} ({len(frag.splitlines())} lignes)")
+    print(f"  [OK] {frag_path} ({len(frag.splitlines())} lines)")
     if make_pdf:
-        pdf = compile_pdf("rapport_cv.tex", "RAPPORT_CV_GEOLIFE.pdf")
+        pdf = compile_pdf("report_cv.tex", "REPORT_CV_GEOLIFE.pdf")
         if pdf is not None:
-            print(f"  [OK] {pdf} ({pdf.stat().st_size / 1024.0:.0f} Ko)")
+            print(f"  [OK] {pdf} ({pdf.stat().st_size / 1024.0:.0f} KB)")
 
 
 def _build_overfitting_report(make_pdf: bool) -> None:
-    """Genere le fragment de tableaux puis compile le rapport sur le surapprentissage."""
+    """Generate the table fragment, then compile the overfitting report."""
     interp = read_csv(METRICS / "appendix7_interpolation.csv")
     capacity = read_csv(METRICS / "appendix7_capacity_curve.csv")
     optimism = read_csv(METRICS / "appendix7_selection_optimism.csv")
@@ -958,40 +1258,44 @@ def _build_overfitting_report(make_pdf: bool) -> None:
     report = json.loads(rp.read_text(encoding="utf-8")) if rp.exists() else {}
 
     if not capacity:
-        print("[ERREUR] appendix7_capacity_curve.csv absent ou vide.\n"
-              "         Lancer d'abord : python main.py --phase overfit", file=sys.stderr)
+        print("[ERROR] appendix7_capacity_curve.csv missing or empty.\n"
+              "        Run first: python main.py --phase overfit", file=sys.stderr)
         return
 
     frag = build_overfitting_tables(interp, capacity, optimism, noise, stability,
                                     onese, sigma_sel, eps_rows, report)
-    frag_path = DOCS / "rapport_overfitting_tables.tex"
+    frag_path = DOCS / "report_overfitting_tables.tex"
     frag_path.write_text(frag, encoding="utf-8")
-    print(f"  [OK] {frag_path} ({len(frag.splitlines())} lignes)")
+    print(f"  [OK] {frag_path} ({len(frag.splitlines())} lines)")
     if make_pdf:
-        pdf = compile_pdf("rapport_overfitting.tex", "RAPPORT_OVERFITTING_GEOLIFE.pdf")
+        pdf = compile_pdf("report_overfitting.tex", "REPORT_OVERFITTING_GEOLIFE.pdf")
         if pdf is not None:
-            print(f"  [OK] {pdf} ({pdf.stat().st_size / 1024.0:.0f} Ko)")
+            print(f"  [OK] {pdf} ({pdf.stat().st_size / 1024.0:.0f} KB)")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Genere les rapports PDF des Appendices 6 (validation croisee) et 7 "
-                    "(surapprentissage) a partir des CSV de results/metrics/."
+        description="Generate the PDF reports of Appendices 6 (cross-validation), 7 "
+                    "(overfitting) and 8 (concentric circles) from the CSV files of "
+                    "results/metrics/."
     )
     parser.add_argument("--no-pdf", action="store_true",
-                        help="Generer seulement les fragments LaTeX, sans compiler.")
+                        help="Only generate the LaTeX fragments, without compiling.")
     parser.add_argument("--report", type=str, default="all",
-                        choices=["cv", "overfitting", "all"],
-                        help="Rapport(s) a construire. Defaut : all.")
+                        choices=["cv", "overfitting", "circles", "all"],
+                        help="Report(s) to build. Default: all.")
     args = parser.parse_args()
 
     make_pdf = not args.no_pdf
     if args.report in ("cv", "all"):
-        print("[Rapport 1/2] Validation croisee (Appendice 6)")
+        print("[Report 1/3] Cross-validation (Appendix 6)")
         _build_cv_report(make_pdf)
     if args.report in ("overfitting", "all"):
-        print("[Rapport 2/2] Surapprentissage (Appendice 7)")
+        print("[Report 2/3] Overfitting (Appendix 7)")
         _build_overfitting_report(make_pdf)
+    if args.report in ("circles", "all"):
+        print("[Report 3/3] Cross-validation on the concentric circles (Appendix 8)")
+        _build_circles_report(make_pdf)
 
 
 if __name__ == "__main__":
