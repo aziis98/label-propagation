@@ -131,10 +131,40 @@ def _draw_spiral_base(
 
 
 def make_ssl_spirals_figures(out_dir: Path) -> None:
-    """Generate both the plain SSL spiral and the distance-induced graph spiral."""
+    """Generate ground-truth spiral, plain SSL spiral, and distance-induced graph spiral."""
     X, y, L_mask = _load_intro_spiral()
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    # 1) Ground-truth spiral (all points colored blue / red)
+    fig, ax = plt.subplots(figsize=(4.4, 4.6))
+    fig.patch.set_alpha(0.0)
+    ax.set_facecolor("none")
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.98, bottom=0.10)
+    ax.scatter(
+        X[y == 0, 0], X[y == 0, 1], s=22, color=BLUE, alpha=0.85,
+        edgecolors="white", linewidths=0.25, label=r"Class 0 ($y=0$)", zorder=3,
+    )
+    ax.scatter(
+        X[y == 1, 0], X[y == 1, 1], s=22, color=RED, alpha=0.85,
+        edgecolors="white", linewidths=0.25, label=r"Class 1 ($y=1$)", zorder=3,
+    )
+    _style_spiral_axes(ax, X)
+    ax.legend(
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.02),
+        ncol=2,
+        frameon=False,
+        fontsize=8.2,
+        handletextpad=0.25,
+        columnspacing=1.2,
+        markerscale=1.1,
+    )
+    fig.savefig(out_dir / "intro_ssl_spirals_truth.png", dpi=300, transparent=True)
+    fig.savefig(out_dir / "intro_ssl_spirals_truth.pdf", transparent=True)
+    plt.close(fig)
+    print(f"[OK] Saved {out_dir / 'intro_ssl_spirals_truth'}.{{png,pdf}}")
+
+    # 2) Plain SSL spiral and 3) Distance-induced graph spiral
     for name, show_graph in [
         ("intro_ssl_spirals", False),
         ("intro_ssl_spirals_graph", True),
