@@ -7,8 +7,10 @@ from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
+from matplotlib.collections import LineCollection
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.spatial.distance import cdist
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -17,11 +19,9 @@ if str(PROJECT_ROOT) not in sys.path:
 from src.datasets import make_two_spirals
 
 
-def make_ssl_spirals_figure(out_dir: Path) -> Path:
-    """Minimal Two-Spirals SSL diagram: many gray unlabeled dots, a few colored stars."""
+def _load_intro_spiral() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return consistent Two-Spirals coordinates, labels, and labeled mask."""
     X, y = make_two_spirals(n_samples=320, noise=0.32, seed=42)
-
-    # Pick 3 well-spaced labeled points per spiral (inner, middle, outer radius)
     r = np.linalg.norm(X, axis=1)
     L_idx_list: list[int] = []
     for cls in (0, 1):
@@ -32,27 +32,61 @@ def make_ssl_spirals_figure(out_dir: Path) -> Path:
 
     L_mask = np.zeros(len(X), dtype=bool)
     L_mask[L_idx_list] = True
+    return X, y, L_mask
+
+
+def _draw_spiral_base(
+    ax: plt.Axes,
+    X: np.ndarray,
+    y: np.ndarray,
+    L_mask: np.ndarray,
+    show_graph: bool = False,
+    sigma: float = 2.6,
+    min_weight: float = 0.10,
+) -> None:
+    """Draw the minimal spiral scatter (and optionally its RBF distance-induced graph)."""
     U_mask = ~L_mask
+    L0 = L_mask & (y == 0)
+    L1 = L_mask & (y == 1)
 
-    fig, ax = plt.subplots(figsize=(4.4, 4.4))
-    fig.patch.set_alpha(0.0)
-    ax.set_facecolor("none")
+    if show_graph:
+        sq_dists = cdist(X, X, metric="sqeuclidean")
+        W = np.exp(-sq_dists / (sigma ** 2))
+        np.fill_diagonal(W, 0.0)
+        iu, ju = np.triu_indices(len(X), k=1)
+        weights = W[iu, ju]
+        keep = weights >= min_weight
+        iu, ju, weights = iu[keep], ju[keep], weights[keep]
 
-    # Unlabeled points U
+        # Sort weakest-first so stronger edges render cleanly on top
+        order = np.argsort(weights)
+        iu, ju, weights = iu[order], ju[order], weights[order]
+
+        segments = np.stack([X[iu], X[ju]], axis=1)
+        # Map weight in [min_weight, 1] to alpha and linewidth
+        w_norm = (weights - min_weight) / max(1.0 - min_weight, 1e-12)
+        rgba = np.zeros((len(weights), 4), dtype=float)
+        rgba[:, :3] = (0.20, 0.25, 0.33)  # slate (#334155)
+        rgba[:, 3] = 0.14 + 0.58 * (w_norm ** 1.1)
+        lws = 0.45 + 1.20 * w_norm
+
+        lc = LineCollection(segments, colors=rgba, linewidths=lws, zorder=1)
+        ax.add_collection(lc)
+
+    # Unlabeled points U (identical styling across overlays for zero-jitter transitions)
     ax.scatter(
         X[U_mask, 0],
         X[U_mask, 1],
         s=22,
-        color="#9ca3af",
-        alpha=0.72,
-        edgecolors="none",
+        color="#6b7280",
+        alpha=0.78,
+        edgecolors="white",
+        linewidths=0.25,
         label=r"Unlabeled ($U$)",
-        zorder=2,
+        zorder=3,
     )
 
     # Labeled points L (stars)
-    L0 = L_mask & (y == 0)
-    L1 = L_mask & (y == 1)
     ax.scatter(
         X[L0, 0],
         X[L0, 1],
@@ -76,6 +110,9 @@ def make_ssl_spirals_figure(out_dir: Path) -> Path:
         zorder=5,
     )
 
+    pad = 1.4
+    ax.set_xlim(X[:, 0].min() - pad, X[:, 0].max() + pad)
+    ax.set_ylim(X[:, 1].min() - pad, X[:, 1].max() + pad)
     ax.set_aspect("equal", adjustable="box")
     ax.set_xticks([])
     ax.set_yticks([])
@@ -93,15 +130,33 @@ def make_ssl_spirals_figure(out_dir: Path) -> Path:
         markerscale=0.75,
     )
 
+
+def make_ssl_spirals_figures(out_dir: Path) -> tuple[Path, Path]:
+    """Generate both the plain SSL spiral and the distance-induced graph spiral."""
+    X, y, L_mask = _load_intro_spiral()
     out_dir.mkdir(parents=True, exist_ok=True)
-    png_path = out_dir / "intro_ssl_spirals.png"
-    pdf_path = out_dir / "intro_ssl_spirals.pdf"
-    fig.savefig(png_path, dpi=300, bbox_inches="tight", pad_inches=0.06, transparent=True)
-    fig.savefig(pdf_path, bbox_inches="tight", pad_inches=0.06, transparent=True)
-    plt.close(fig)
-    print(f"[OK] Saved {png_path} and {pdf_path}")
-    return png_path
+
+    outputs: list[Path] = []
+    for name, show_graph in [
+        ("intro_ssl_spirals", False),
+        ("intro_ssl_spirals_graph", True),
+    ]:
+        fig, ax = plt.subplots(figsize=(4.4, 4.6))
+        fig.patch.set_alpha(0.0)
+        ax.set_facecolor("none")
+        fig.subplots_adjust(left=0.02, right=0.98, top=0.98, bottom=0.10)
+        _draw_spiral_base(ax, X, y, L_mask, show_graph=show_graph)
+
+        png_path = out_dir / f"{name}.png"
+        pdf_path = out_dir / f"{name}.pdf"
+        fig.savefig(png_path, dpi=300, transparent=True)
+        fig.savefig(pdf_path, transparent=True)
+        plt.close(fig)
+        print(f"[OK] Saved {png_path} and {pdf_path}")
+        outputs.append(png_path)
+
+    return outputs[0], outputs[1]
 
 
 if __name__ == "__main__":
-    make_ssl_spirals_figure(PROJECT_ROOT / "presentation" / "figures")
+    make_ssl_spirals_figures(PROJECT_ROOT / "presentation" / "figures")
