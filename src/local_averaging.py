@@ -79,6 +79,67 @@ class NadarayaWatsonClassifier:
         self.F_U_ = np.clip(F_U, 0.0, 1.0)
         return self.F_U_
 
+    @staticmethod
+    def select_sigma_loocv(
+        X_L: np.ndarray,
+        y_L: np.ndarray,
+        sigma_grid: np.ndarray | list[float],
+        criterion: Literal["log_loss", "accuracy"] = "log_loss",
+        classes: np.ndarray | None = None,
+    ) -> dict[str, object]:
+        """Select NW bandwidth sigma via exact Leave-One-Out CV on labeled points L.
+
+        Masks the diagonal of the l x l kernel matrix so each labeled point never
+        votes for itself, using log-sum-exp stabilization for small sigma.
+        """
+        if criterion not in ("log_loss", "accuracy"):
+            raise ValueError(f"Invalid criterion='{criterion}'. Choose 'log_loss' or 'accuracy'.")
+        sigmas = np.asarray(sigma_grid, dtype=np.float64)
+        if sigmas.size == 0 or np.any(sigmas <= 0):
+            raise ValueError("sigma_grid must be non-empty with strictly positive values.")
+
+        cls = np.unique(y_L) if classes is None else np.asarray(classes)
+        n_classes = len(cls)
+        l = len(y_L)
+        if l < 2:
+            return {
+                "sigma_best": float(sigmas[len(sigmas) // 2]),
+                "loo_log_loss": np.zeros(len(sigmas), dtype=np.float64),
+                "loo_acc": np.zeros(len(sigmas), dtype=np.float64),
+            }
+
+        F_L = np.zeros((l, n_classes), dtype=np.float64)
+        y_idx = np.empty(l, dtype=int)
+        for c_idx, c_val in enumerate(cls):
+            mask = y_L == c_val
+            F_L[mask, c_idx] = 1.0
+            y_idx[mask] = c_idx
+
+        sq_dists = cdist(X_L, X_L, metric="sqeuclidean")
+        loo_losses = np.empty(len(sigmas), dtype=np.float64)
+        loo_accs = np.empty(len(sigmas), dtype=np.float64)
+        row_arange = np.arange(l)
+
+        for i, sig in enumerate(sigmas):
+            log_w = -sq_dists / (sig ** 2)
+            np.fill_diagonal(log_w, -np.inf)
+            row_max = np.max(log_w, axis=1, keepdims=True)
+            W_loo = np.exp(log_w - row_max)
+            row_sums = np.sum(W_loo, axis=1, keepdims=True)
+            probs = (W_loo @ F_L) / np.maximum(row_sums, 1e-300)
+
+            p_true = np.clip(probs[row_arange, y_idx], 1e-12, 1.0)
+            loo_losses[i] = float(-np.mean(np.log(p_true)))
+            loo_accs[i] = float(np.mean(np.argmax(probs, axis=1) == y_idx))
+
+        best_idx = int(np.argmin(loo_losses)) if criterion == "log_loss" else int(np.argmax(loo_accs))
+        return {
+            "sigma_best": float(sigmas[best_idx]),
+            "best_idx": best_idx,
+            "loo_log_loss": loo_losses,
+            "loo_acc": loo_accs,
+        }
+
     def predict_from_split(
         self,
         X_L: np.ndarray,
