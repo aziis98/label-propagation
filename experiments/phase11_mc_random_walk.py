@@ -275,7 +275,7 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
 
     # Panel 3: Scatter f_hat vs f_exact with convex hull envelopes
     ax = axes[2]
-    scatter_styles = [(8, "#38bdf8", 13, 0.55), (64, "#f59e0b", 15, 0.70), (256, "#be185d", 14, 0.88)]
+    scatter_styles = [(8, "#38bdf8", 13, 0.55), (64, "#d97706", 15, 0.70), (256, "#dc2626", 14, 0.88)]
     scatter_runs: list[tuple[int, str, int, float, np.ndarray]] = []
     for s_val, col, sz, alp in scatter_styles:
         f_hat = _run_mc_walks(lib, ctx, s_val, seed=777 + s_val)
@@ -316,8 +316,8 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     fig, axes_s = plt.subplots(2, 1, figsize=(4.5, 5.6), constrained_layout=True)
 
     ax = axes_s[0]
-    ax.plot(Ss, acc_m, "o-", color="#be185d", lw=2.0, ms=4.2, label="Random-walk (thresh 0.5)")
-    ax.fill_between(Ss, acc_p10, acc_p90, color="#be185d", alpha=0.14, label="10th–90th pct")
+    ax.plot(Ss, acc_m, "o-", color="#dc2626", lw=2.0, ms=4.2, label="Random-walk (thresh 0.5)")
+    ax.fill_between(Ss, acc_p10, acc_p90, color="#dc2626", alpha=0.14, label="10th–90th pct")
     ax.axhline(acc_ex, color="#1e3a8a", ls="--", lw=1.4, label=f"Exact harmonic ({acc_ex:.1f}%)")
     ax.set_xscale("log", base=2)
     ax.set_xticks(s_ticks)
@@ -326,10 +326,14 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     ax.set_xlabel(r"Walks per node $S$ ($\log_2$ scale)", fontsize=9.0)
     ax.set_ylabel(r"Accuracy on $U$ (%)", fontsize=9.0)
     ax.set_title("Classification Accuracy", fontsize=10.0, fontweight="bold")
-    ax.grid(True, alpha=0.28)
-    ax.legend(loc="lower right", fontsize=7.6, frameon=True, framealpha=0.92)
+    ax.grid(True, alpha=0.25)
+    ax.legend(loc="lower right", fontsize=7.6, frameon=True, framealpha=0.92, edgecolor="#cccccc")
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
+    for sp in ("left", "bottom"):
+        ax.spines[sp].set_edgecolor("#444444")
+        ax.spines[sp].set_linewidth(0.9)
+    ax.tick_params(colors="#444444")
 
     ax = axes_s[1]
     _draw_scatter_with_hulls(ax)
@@ -338,10 +342,14 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     ax.set_xlabel(r"Exact harmonic $f^*(i)$", fontsize=9.0)
     ax.set_ylabel(r"Random-walk $\hat{f}_S(i)$", fontsize=9.0)
     ax.set_title("Estimate vs. Exact (Single Run)", fontsize=10.0, fontweight="bold")
-    ax.grid(True, alpha=0.28)
-    ax.legend(loc="upper left", fontsize=8.0, frameon=True, framealpha=0.92)
+    ax.grid(True, alpha=0.25)
+    ax.legend(loc="upper left", fontsize=8.0, frameon=True, framealpha=0.92, edgecolor="#cccccc")
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
+    for sp in ("left", "bottom"):
+        ax.spines[sp].set_edgecolor("#444444")
+        ax.spines[sp].set_linewidth(0.9)
+    ax.tick_params(colors="#444444")
 
     out1b = figures_dir / "phase11_mc_slide_left"
     fig.savefig(f"{out1b}.png", dpi=300)

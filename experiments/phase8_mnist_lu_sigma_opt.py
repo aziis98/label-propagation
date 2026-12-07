@@ -187,10 +187,14 @@ def _plot_phase8_curves(metrics_dir: Path, figures_dir: Path) -> None:
         if idx == 0:
             ax.set_ylabel(r"Accuracy on $U$ (%)", fontsize=10.5)
         ax.set_title(title, fontsize=11.0, fontweight="bold")
-        ax.grid(True, alpha=0.28)
+        ax.grid(True, alpha=0.25)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
-        ax.legend(loc="lower right", fontsize=9.0, frameon=True, framealpha=0.9)
+        for sp in ("left", "bottom"):
+            ax.spines[sp].set_edgecolor("#444444")
+            ax.spines[sp].set_linewidth(0.9)
+        ax.tick_params(colors="#444444")
+        ax.legend(loc="lower right", fontsize=8.8, frameon=True, framealpha=0.92, edgecolor="#cccccc")
 
     fig.suptitle(
         'MNIST Binary ("1" vs "2"): Accuracy vs. Labeled Count $l$ per Unlabeled Size $u$',

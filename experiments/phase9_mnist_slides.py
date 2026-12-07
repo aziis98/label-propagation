@@ -69,7 +69,7 @@ METHODS: list[tuple[str, str, str, float]] = [
     ("Harmonic CMN (784D σ-opt)", "D-", "#1e3a8a", 2.2),
     ("Harmonic CMN (1D Grid H)", "o--", "#3b82f6", 1.9),
     ("Nadaraya-Watson (LOOCV σ)", "s-.", "#d97706", 1.7),
-    ("1-NN", "^:", "#c0392b", 1.8),
+    ("1-NN", "^:", "#dc2626", 1.8),
     ("5-NN", "v:", "#2a9d8f", 1.6),
 ]
 
@@ -228,10 +228,14 @@ def _plot_phase9(metrics_dir: Path, figures_dir: Path) -> None:
         ax.set_xlabel(r"Labeled points $l$ ($\log_2$ scale, $n=2048$)", fontsize=10.5)
         ax.set_ylabel(r"Accuracy on $U$ (%)", fontsize=10.5)
         ax.set_title(spec["title"], fontsize=11.0, fontweight="bold")
-        ax.grid(True, alpha=0.28)
+        ax.grid(True, alpha=0.25)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
-        ax.legend(loc="lower right", fontsize=8.3, frameon=True, framealpha=0.92)
+        for sp in ("left", "bottom"):
+            ax.spines[sp].set_edgecolor("#444444")
+            ax.spines[sp].set_linewidth(0.9)
+        ax.tick_params(colors="#444444")
+        ax.legend(loc="lower right", fontsize=8.3, frameon=True, framealpha=0.92, edgecolor="#cccccc")
 
         out_stem = figures_dir / f"phase9_mnist_{key}_vs_l"
         fig.savefig(f"{out_stem}.png", dpi=300)
