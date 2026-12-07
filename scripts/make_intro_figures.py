@@ -8,15 +8,24 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 from matplotlib.collections import LineCollection
+from matplotlib.colors import LinearSegmentedColormap
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.spatial.distance import cdist
+from sklearn.metrics import accuracy_score
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.datasets import make_two_spirals
+from src.harmonic_solver import HarmonicSolver
+from src.local_averaging import KNNLocalAverageClassifier
+
+
+BLUE = "#1d4ed8"
+RED = "#dc2626"
+DIV_CMAP = LinearSegmentedColormap.from_list("blue_gray_red", [BLUE, "#e2e8f0", RED])
 
 
 def _load_intro_spiral() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -35,82 +44,37 @@ def _load_intro_spiral() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return X, y, L_mask
 
 
-def _draw_spiral_base(
+def _add_graph_edges(
     ax: plt.Axes,
     X: np.ndarray,
-    y: np.ndarray,
-    L_mask: np.ndarray,
-    show_graph: bool = False,
     sigma: float = 3.0,
     min_weight: float = 0.026,
+    alpha_scale: float = 1.0,
 ) -> None:
-    """Draw the minimal spiral scatter (and optionally its RBF distance-induced graph)."""
-    U_mask = ~L_mask
-    L0 = L_mask & (y == 0)
-    L1 = L_mask & (y == 1)
+    """Draw distance-induced Gaussian RBF edges weighted by w_ij."""
+    sq_dists = cdist(X, X, metric="sqeuclidean")
+    W = np.exp(-sq_dists / (sigma ** 2))
+    np.fill_diagonal(W, 0.0)
+    iu, ju = np.triu_indices(len(X), k=1)
+    weights = W[iu, ju]
+    keep = weights >= min_weight
+    iu, ju, weights = iu[keep], ju[keep], weights[keep]
 
-    if show_graph:
-        sq_dists = cdist(X, X, metric="sqeuclidean")
-        W = np.exp(-sq_dists / (sigma ** 2))
-        np.fill_diagonal(W, 0.0)
-        iu, ju = np.triu_indices(len(X), k=1)
-        weights = W[iu, ju]
-        keep = weights >= min_weight
-        iu, ju, weights = iu[keep], ju[keep], weights[keep]
+    order = np.argsort(weights)
+    iu, ju, weights = iu[order], ju[order], weights[order]
 
-        # Sort weakest-first so stronger edges render cleanly on top
-        order = np.argsort(weights)
-        iu, ju, weights = iu[order], ju[order], weights[order]
+    segments = np.stack([X[iu], X[ju]], axis=1)
+    w_norm = (weights - min_weight) / max(1.0 - min_weight, 1e-12)
+    rgba = np.zeros((len(weights), 4), dtype=float)
+    rgba[:, :3] = (0.45, 0.50, 0.57)
+    rgba[:, 3] = (0.07 + 0.36 * (w_norm ** 1.1)) * alpha_scale
+    lws = 0.35 + 0.95 * w_norm
 
-        segments = np.stack([X[iu], X[ju]], axis=1)
-        # Map weight in [min_weight, 1] to alpha and linewidth
-        w_norm = (weights - min_weight) / max(1.0 - min_weight, 1e-12)
-        rgba = np.zeros((len(weights), 4), dtype=float)
-        rgba[:, :3] = (0.45, 0.50, 0.57)  # softer slate gray (#738091)
-        rgba[:, 3] = 0.07 + 0.36 * (w_norm ** 1.1)
-        lws = 0.35 + 0.95 * w_norm
+    lc = LineCollection(segments, colors=rgba, linewidths=lws, zorder=1)
+    ax.add_collection(lc)
 
-        lc = LineCollection(segments, colors=rgba, linewidths=lws, zorder=1)
-        ax.add_collection(lc)
 
-    # Unlabeled points U (identical styling across overlays for zero-jitter transitions)
-    ax.scatter(
-        X[U_mask, 0],
-        X[U_mask, 1],
-        s=22,
-        color="#6b7280",
-        alpha=0.78,
-        edgecolors="white",
-        linewidths=0.25,
-        label=r"Unlabeled ($U$)",
-        zorder=3,
-    )
-
-    # Labeled points L (stars)
-    ax.scatter(
-        X[L0, 0],
-        X[L0, 1],
-        s=270,
-        marker="*",
-        color="#1d4ed8",
-        edgecolors="white",
-        linewidths=0.9,
-        label=r"Labeled $L$ ($y=0$)",
-        zorder=5,
-    )
-    ax.scatter(
-        X[L1, 0],
-        X[L1, 1],
-        s=270,
-        marker="*",
-        color="#dc2626",
-        edgecolors="white",
-        linewidths=0.9,
-        label=r"Labeled $L$ ($y=1$)",
-        zorder=5,
-    )
-
-    pad = 1.4
+def _style_spiral_axes(ax: plt.Axes, X: np.ndarray, pad: float = 1.4) -> None:
     ax.set_xlim(X[:, 0].min() - pad, X[:, 0].max() + pad)
     ax.set_ylim(X[:, 1].min() - pad, X[:, 1].max() + pad)
     ax.set_aspect("equal", adjustable="box")
@@ -118,6 +82,39 @@ def _draw_spiral_base(
     ax.set_yticks([])
     for spine in ax.spines.values():
         spine.set_visible(False)
+
+
+def _draw_stars(ax: plt.Axes, X: np.ndarray, y: np.ndarray, L_mask: np.ndarray) -> None:
+    L0 = L_mask & (y == 0)
+    L1 = L_mask & (y == 1)
+    ax.scatter(
+        X[L0, 0], X[L0, 1], s=270, marker="*", color=BLUE,
+        edgecolors="white", linewidths=0.9, label=r"Labeled $L$ ($y=0$)", zorder=5,
+    )
+    ax.scatter(
+        X[L1, 0], X[L1, 1], s=270, marker="*", color=RED,
+        edgecolors="white", linewidths=0.9, label=r"Labeled $L$ ($y=1$)", zorder=5,
+    )
+
+
+def _draw_spiral_base(
+    ax: plt.Axes,
+    X: np.ndarray,
+    y: np.ndarray,
+    L_mask: np.ndarray,
+    show_graph: bool = False,
+) -> None:
+    """Draw the minimal spiral scatter (and optionally its RBF distance-induced graph)."""
+    U_mask = ~L_mask
+    if show_graph:
+        _add_graph_edges(ax, X)
+
+    ax.scatter(
+        X[U_mask, 0], X[U_mask, 1], s=22, color="#6b7280", alpha=0.78,
+        edgecolors="white", linewidths=0.25, label=r"Unlabeled ($U$)", zorder=3,
+    )
+    _draw_stars(ax, X, y, L_mask)
+    _style_spiral_axes(ax, X)
 
     ax.legend(
         loc="upper center",
@@ -131,12 +128,11 @@ def _draw_spiral_base(
     )
 
 
-def make_ssl_spirals_figures(out_dir: Path) -> tuple[Path, Path]:
+def make_ssl_spirals_figures(out_dir: Path) -> None:
     """Generate both the plain SSL spiral and the distance-induced graph spiral."""
     X, y, L_mask = _load_intro_spiral()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    outputs: list[Path] = []
     for name, show_graph in [
         ("intro_ssl_spirals", False),
         ("intro_ssl_spirals_graph", True),
@@ -147,16 +143,84 @@ def make_ssl_spirals_figures(out_dir: Path) -> tuple[Path, Path]:
         fig.subplots_adjust(left=0.02, right=0.98, top=0.98, bottom=0.10)
         _draw_spiral_base(ax, X, y, L_mask, show_graph=show_graph)
 
-        png_path = out_dir / f"{name}.png"
-        pdf_path = out_dir / f"{name}.pdf"
-        fig.savefig(png_path, dpi=300, transparent=True)
-        fig.savefig(pdf_path, transparent=True)
+        fig.savefig(out_dir / f"{name}.png", dpi=300, transparent=True)
+        fig.savefig(out_dir / f"{name}.pdf", transparent=True)
         plt.close(fig)
-        print(f"[OK] Saved {png_path} and {pdf_path}")
-        outputs.append(png_path)
+        print(f"[OK] Saved {out_dir / name}.{{png,pdf}}")
 
-    return outputs[0], outputs[1]
+
+def make_intuition_figures(out_dir: Path) -> None:
+    """Generate side-by-side Method Intuition figures: 1-NN (Euclidean) vs Harmonic."""
+    X, y, L_mask = _load_intro_spiral()
+    L_idx = np.flatnonzero(L_mask)
+    U_idx = np.flatnonzero(~L_mask)
+    X_L, y_L = X[L_idx], y[L_idx]
+    X_U, y_U = X[U_idx], y[U_idx]
+
+    pad = 1.4
+    x_min, x_max = X[:, 0].min() - pad, X[:, 0].max() + pad
+    y_min, y_max = X[:, 1].min() - pad, X[:, 1].max() + pad
+
+    # 1) Supervised 1-NN (Euclidean Voronoi)
+    knn = KNNLocalAverageClassifier(k=1, weights="uniform")
+    y_pred_knn = knn.predict_from_split(X_L, y_L, X_U)
+    acc_knn = accuracy_score(y_U, y_pred_knn) * 100.0
+
+    gx, gy = np.meshgrid(np.linspace(x_min, x_max, 260), np.linspace(y_min, y_max, 260))
+    grid_pts = np.column_stack([gx.ravel(), gy.ravel()])
+    grid_pred = knn.predict_from_split(X_L, y_L, grid_pts).reshape(gx.shape)
+
+    fig, ax = plt.subplots(figsize=(4.4, 4.5))
+    fig.patch.set_alpha(0.0)
+    ax.set_facecolor("none")
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.90, bottom=0.02)
+
+    ax.contourf(gx, gy, grid_pred, levels=[-0.5, 0.5, 1.5], colors=["#dbeafe", "#fee2e2"], alpha=0.55, zorder=0)
+    ax.contour(gx, gy, grid_pred, levels=[0.5], colors=["#475569"], linestyles="--", linewidths=1.1, zorder=2)
+
+    u_colors = np.where(y_pred_knn == 0, BLUE, RED)
+    ax.scatter(X_U[:, 0], X_U[:, 1], s=22, c=u_colors, alpha=0.82, edgecolors="white", linewidths=0.25, zorder=3)
+    _draw_stars(ax, X, y, L_mask)
+    _style_spiral_axes(ax, X, pad=pad)
+    ax.set_title(f"Supervised Only (1-NN on $L$) — {acc_knn:.0f}% acc", fontsize=10.5, fontweight="bold", pad=8)
+
+    fig.savefig(out_dir / "intro_intuition_euclidean.png", dpi=300, transparent=True)
+    fig.savefig(out_dir / "intro_intuition_euclidean.pdf", transparent=True)
+    plt.close(fig)
+    print(f"[OK] Saved intro_intuition_euclidean (acc={acc_knn:.1f}%)")
+
+    # 2) Harmonic Label Propagation on the similarity graph
+    solver = HarmonicSolver(sigma=1.9, epsilon_reg=1e-10)
+    W = solver.build_weight_matrix(X)
+    F_L = np.zeros((len(L_idx), 2), dtype=np.float64)
+    F_L[y_L == 0, 0] = 1.0
+    F_L[y_L == 1, 1] = 1.0
+    F_U = solver.solve_harmonic(W, L_idx, U_idx, F_L)
+    f_prob = np.clip(F_U[:, 1], 0.0, 1.0)
+    y_pred_harm = solver.predict_cmn(F_U, y_L, classes=np.array([0, 1]))
+    acc_harm = accuracy_score(y_U, y_pred_harm) * 100.0
+
+    fig, ax = plt.subplots(figsize=(4.4, 4.5))
+    fig.patch.set_alpha(0.0)
+    ax.set_facecolor("none")
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.90, bottom=0.02)
+
+    _add_graph_edges(ax, X, alpha_scale=0.85)
+    ax.scatter(
+        X_U[:, 0], X_U[:, 1], s=24, c=f_prob, cmap=DIV_CMAP, vmin=0.0, vmax=1.0,
+        alpha=0.92, edgecolors="white", linewidths=0.25, zorder=3,
+    )
+    _draw_stars(ax, X, y, L_mask)
+    _style_spiral_axes(ax, X, pad=pad)
+    ax.set_title(f"Harmonic Propagation ($L \\cup U$) — {acc_harm:.0f}% acc", fontsize=10.5, fontweight="bold", pad=8)
+
+    fig.savefig(out_dir / "intro_intuition_harmonic.png", dpi=300, transparent=True)
+    fig.savefig(out_dir / "intro_intuition_harmonic.pdf", transparent=True)
+    plt.close(fig)
+    print(f"[OK] Saved intro_intuition_harmonic (acc={acc_harm:.1f}%)")
 
 
 if __name__ == "__main__":
-    make_ssl_spirals_figures(PROJECT_ROOT / "presentation" / "figures")
+    out = PROJECT_ROOT / "presentation" / "figures"
+    make_ssl_spirals_figures(out)
+    make_intuition_figures(out)
