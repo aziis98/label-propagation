@@ -418,22 +418,27 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
         ax.scatter(X[L0, 0], X[L0, 1], s=220, marker="*", color=BLUE, edgecolors="white", linewidths=0.8, zorder=5)
         ax.scatter(X[L1, 0], X[L1, 1], s=220, marker="*", color=RED, edgecolors="white", linewidths=0.8, zorder=5)
 
-        # Draw walks 0..k_show-1: gray in frames 1..3, colored by endpoint label in final frame
+        # Draw walks 0..k_show-1: uniform gray in frames 1..3;
+        # full-path gradient from gray (start) to hit color (endpoint) in final frame.
+        gray_rgb = np.array([0x94, 0xA3, 0xB8], dtype=float) / 255.0
+        blue_rgb = np.array([0x1D, 0x4E, 0xD8], dtype=float) / 255.0
+        red_rgb = np.array([0xDC, 0x26, 0x26], dtype=float) / 255.0
         for w in range(k_show):
             plen = int(lengths[w])
             pts = X[paths[w, :plen]]
+            if len(pts) < 2:
+                continue
+            segs = np.stack([pts[:-1], pts[1:]], axis=1)
             if is_final:
-                col = RED if hit_labels[w] == 1 else BLUE
-                lw = 1.15
-                alp = 0.55
+                end_rgb = red_rgb if hit_labels[w] == 1 else blue_rgb
+                t = np.linspace(0.0, 1.0, len(segs))[:, None]
+                rgb = (1.0 - t) * gray_rgb + t * end_rgb
+                alpha = 0.28 + 0.42 * t[:, 0]
+                rgba = np.column_stack([rgb, alpha])
+                lc = LineCollection(segs, colors=rgba, linewidths=1.15, zorder=2)
             else:
-                col = "#94a3b8"
-                lw = 1.15
-                alp = 0.48
-            if len(pts) >= 2:
-                segs = np.stack([pts[:-1], pts[1:]], axis=1)
-                lc = LineCollection(segs, colors=col, linewidths=lw, alpha=alp, zorder=2)
-                ax.add_collection(lc)
+                lc = LineCollection(segs, colors="#94a3b8", linewidths=1.15, alpha=0.48, zorder=2)
+            ax.add_collection(lc)
 
         # Highlight query start node
         ax.scatter(
