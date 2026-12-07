@@ -20,13 +20,22 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.datasets import make_two_spirals
 from src.harmonic_solver import HarmonicSolver
-from src.local_averaging import NadarayaWatsonClassifier
+from src.local_averaging import KNNLocalAverageClassifier
 
 
 BLUE = "#1d4ed8"
 RED = "#dc2626"
 DIV_CMAP = LinearSegmentedColormap.from_list(
-    "blue_white_red", ["#1d4ed8", "#60a5fa", "#f1f5f9", "#f87171", "#dc2626"]
+    "blue_white_red_wide",
+    [
+        (0.00, "#1d4ed8"),
+        (0.18, "#60a5fa"),
+        (0.38, "#f1f5f9"),
+        (0.50, "#ffffff"),
+        (0.62, "#f1f5f9"),
+        (0.82, "#f87171"),
+        (1.00, "#dc2626"),
+    ],
 )
 
 
@@ -172,36 +181,33 @@ def make_intuition_figures(out_dir: Path) -> None:
         cbar.outline.set_linewidth(0.5)
         cbar.outline.set_edgecolor("#94a3b8")
 
-    # 1) Supervised Euclidean kernel (Nadaraya-Watson on L, continuous [0, 1] field)
-    nw = NadarayaWatsonClassifier(sigma=6.5)
-    p_nw = nw.predict_proba_from_split(X_L, y_L, X_U, classes=classes)[:, 1]
-    acc_nw = accuracy_score(y_U, (p_nw >= 0.5).astype(int)) * 100.0
+    # 1) Supervised 1-NN (Euclidean Voronoi)
+    knn = KNNLocalAverageClassifier(k=1, weights="uniform")
+    y_pred_knn = knn.predict_from_split(X_L, y_L, X_U)
+    acc_knn = accuracy_score(y_U, y_pred_knn) * 100.0
 
     gx, gy = np.meshgrid(np.linspace(x_min, x_max, 260), np.linspace(y_min, y_max, 260))
     grid_pts = np.column_stack([gx.ravel(), gy.ravel()])
-    grid_p = nw.predict_proba_from_split(X_L, y_L, grid_pts, classes=classes)[:, 1].reshape(gx.shape)
+    grid_pred = knn.predict_from_split(X_L, y_L, grid_pts).reshape(gx.shape)
 
     fig, ax = plt.subplots(figsize=(4.4, 5.0))
     fig.patch.set_alpha(0.0)
     ax.set_facecolor("none")
     fig.subplots_adjust(left=0.02, right=0.98, top=0.92, bottom=0.16)
 
-    ax.contourf(gx, gy, grid_p, levels=np.linspace(0.0, 1.0, 41), cmap=DIV_CMAP, vmin=0.0, vmax=1.0, alpha=0.28, zorder=0)
-    ax.contour(gx, gy, grid_p, levels=[0.5], colors=["#475569"], linestyles="--", linewidths=1.0, zorder=2)
+    ax.contourf(gx, gy, grid_pred, levels=[-0.5, 0.5, 1.5], colors=["#dbeafe", "#fee2e2"], alpha=0.55, zorder=0)
+    ax.contour(gx, gy, grid_pred, levels=[0.5], colors=["#475569"], linestyles="--", linewidths=1.1, zorder=2)
 
-    sc_left = ax.scatter(
-        X_U[:, 0], X_U[:, 1], s=26, c=p_nw, cmap=DIV_CMAP, vmin=0.0, vmax=1.0,
-        alpha=0.95, edgecolors="#334155", linewidths=0.30, zorder=3,
-    )
+    u_colors = np.where(y_pred_knn == 0, BLUE, RED)
+    ax.scatter(X_U[:, 0], X_U[:, 1], s=24, c=u_colors, alpha=0.84, edgecolors="white", linewidths=0.25, zorder=3)
     _draw_stars(ax, X, y, L_mask)
     _style_spiral_axes(ax, X, pad=pad)
-    ax.set_title(f"Supervised Euclidean (RBF on $L$) — {acc_nw:.0f}% acc", fontsize=10.0, fontweight="bold", pad=8)
-    _add_bottom_colorbar(fig, sc_left, r"Predicted score $f_{\mathrm{Euc}}(x) \in [0, 1]$")
+    ax.set_title(f"Supervised Only (1-NN on $L$) — {acc_knn:.0f}% acc", fontsize=10.2, fontweight="bold", pad=8)
 
     fig.savefig(out_dir / "intro_intuition_euclidean.png", dpi=300, transparent=True)
     fig.savefig(out_dir / "intro_intuition_euclidean.pdf", transparent=True)
     plt.close(fig)
-    print(f"[OK] Saved intro_intuition_euclidean (acc={acc_nw:.1f}%)")
+    print(f"[OK] Saved intro_intuition_euclidean (acc={acc_knn:.1f}%)")
 
     # 2) Harmonic Label Propagation on the similarity graph (continuous [0, 1] field)
     solver = HarmonicSolver(sigma=2.2, epsilon_reg=1e-10)
