@@ -41,8 +41,8 @@ def _draw_spiral_base(
     y: np.ndarray,
     L_mask: np.ndarray,
     show_graph: bool = False,
-    sigma: float = 2.6,
-    min_weight: float = 0.10,
+    sigma: float = 3.2,
+    min_weight: float = 0.015,
 ) -> None:
     """Draw the minimal spiral scatter (and optionally its RBF distance-induced graph)."""
     U_mask = ~L_mask
@@ -66,9 +66,9 @@ def _draw_spiral_base(
         # Map weight in [min_weight, 1] to alpha and linewidth
         w_norm = (weights - min_weight) / max(1.0 - min_weight, 1e-12)
         rgba = np.zeros((len(weights), 4), dtype=float)
-        rgba[:, :3] = (0.20, 0.25, 0.33)  # slate (#334155)
-        rgba[:, 3] = 0.14 + 0.58 * (w_norm ** 1.1)
-        lws = 0.45 + 1.20 * w_norm
+        rgba[:, :3] = (0.45, 0.50, 0.57)  # softer slate gray (#738091)
+        rgba[:, 3] = 0.07 + 0.36 * (w_norm ** 1.1)
+        lws = 0.35 + 0.95 * w_norm
 
         lc = LineCollection(segments, colors=rgba, linewidths=lws, zorder=1)
         ax.add_collection(lc)
