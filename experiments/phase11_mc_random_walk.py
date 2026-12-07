@@ -446,7 +446,7 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
                 base_rgb = vivid_red if hit_labels[w] == 1 else vivid_blue
                 t = np.linspace(0.0, 1.0, len(segs))
                 rgb = np.broadcast_to(base_rgb, (len(segs), 3))
-                alpha = 0.20 + 0.70 * t
+                alpha = 0.20 + 0.30 * t
                 rgba = np.column_stack([rgb, alpha])
                 lc = LineCollection(segs, colors=rgba, linewidths=1.15, zorder=2)
             else:
