@@ -428,9 +428,9 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
                 alp = 0.55
             else:
                 is_latest = (w == k_show - 1)
-                col = "#334155" if is_latest else "#64748b"
-                lw = 1.8 if is_latest else 0.9
-                alp = 0.85 if is_latest else 0.32
+                col = "#94a3b8"
+                lw = 1.35 if is_latest else 0.75
+                alp = 0.62 if is_latest else 0.22
             if len(pts) >= 2:
                 segs = np.stack([pts[:-1], pts[1:]], axis=1)
                 lc = LineCollection(segs, colors=col, linewidths=lw, alpha=alp, zorder=3 if (not is_final and w == k_show - 1) else 2)
