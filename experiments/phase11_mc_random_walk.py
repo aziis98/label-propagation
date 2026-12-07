@@ -398,8 +398,7 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     q_node = int(U_idx[q_local])
     q_exact = float(f_exact[q_local])
 
-    frame_counts = [1, 3, 10, 25]
-    n_demo_walks = max(frame_counts)
+    n_demo_walks = 25
     paths = np.zeros((n_demo_walks, MAX_STEPS), dtype=np.int32)
     lengths = np.zeros(n_demo_walks, dtype=np.int32)
     hit_labels = np.zeros(n_demo_walks, dtype=np.int32)
@@ -418,12 +417,27 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
         hit_labels.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
     )
 
+    # Pick 4 fairly equispaced step timestamps based on hitting times
+    max_len = int(np.max(lengths))
+    t_steps = [
+        int(np.quantile(lengths, 0.25)),
+        int(np.quantile(lengths, 0.55)),
+        int(np.quantile(lengths, 0.82)),
+        max_len,
+    ]
+    # Ensure strictly increasing timestamps
+    for idx_t in range(1, len(t_steps)):
+        if t_steps[idx_t] <= t_steps[idx_t - 1]:
+            t_steps[idx_t] = t_steps[idx_t - 1] + 1
+
     pad = 0.18
     xlim = (X[:, 0].min() - pad, X[:, 0].max() + pad)
     ylim = (X[:, 1].min() - pad, X[:, 1].max() + pad)
 
-    for f_idx, k_show in enumerate(frame_counts, 1):
-        is_final = (f_idx == len(frame_counts))
+    vivid_blue = np.array([0x1D, 0x4E, 0xD8], dtype=float) / 255.0
+    vivid_red = np.array([0xDC, 0x26, 0x26], dtype=float) / 255.0
+
+    for f_idx, t_now in enumerate(t_steps, 1):
         fig, ax = plt.subplots(figsize=(5.4, 3.8))
         fig.subplots_adjust(left=0.03, right=0.97, top=0.84, bottom=0.04)
 
@@ -432,25 +446,23 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
         ax.scatter(X[L0, 0], X[L0, 1], s=220, marker="*", color=BLUE, edgecolors="white", linewidths=0.8, zorder=5)
         ax.scatter(X[L1, 0], X[L1, 1], s=220, marker="*", color=RED, edgecolors="white", linewidths=0.8, zorder=5)
 
-        # Draw walks 0..k_show-1: uniform gray in frames 1..3;
-        # fixed blue/red with opacity interpolating 0.20 -> 0.90 along full path in final frame.
-        vivid_blue = np.array([0x1D, 0x4E, 0xD8], dtype=float) / 255.0
-        vivid_red = np.array([0xDC, 0x26, 0x26], dtype=float) / 255.0
-        for w in range(k_show):
-            plen = int(lengths[w])
+        finished_mask = lengths <= t_now
+        # Draw unfinished (gray) walks first, then finished (colored) walks on top
+        for w in range(n_demo_walks):
+            plen = min(int(lengths[w]), t_now)
             pts = X[paths[w, :plen]]
             if len(pts) < 2:
                 continue
             segs = np.stack([pts[:-1], pts[1:]], axis=1)
-            if is_final:
+            if finished_mask[w]:
                 base_rgb = vivid_red if hit_labels[w] == 1 else vivid_blue
-                t = np.linspace(0.0, 1.0, len(segs))
+                t_norm = np.linspace(0.0, 1.0, len(segs))
                 rgb = np.broadcast_to(base_rgb, (len(segs), 3))
-                alpha = 0.20 + 0.30 * t
+                alpha = 0.20 + 0.30 * t_norm
                 rgba = np.column_stack([rgb, alpha])
-                lc = LineCollection(segs, colors=rgba, linewidths=1.15, zorder=2)
+                lc = LineCollection(segs, colors=rgba, linewidths=1.15, zorder=3)
             else:
-                lc = LineCollection(segs, colors="#94a3b8", linewidths=1.15, alpha=0.48, zorder=2)
+                lc = LineCollection(segs, colors="#94a3b8", linewidths=1.05, alpha=0.42, zorder=2)
             ax.add_collection(lc)
 
         # Highlight query start node
@@ -460,19 +472,21 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
             label=r"Query node $x_i$",
         )
 
-        hits_so_far = int(np.sum(hit_labels[:k_show] == 1))
-        ratio = hits_so_far / k_show
-        if is_final:
-            title_str = (
-                f"Rollouts from $x_i$: {k_show} walks (colored by hit label)\n"
-                rf"$\hat{{f}}(x_i) = {hits_so_far}/{k_show} = {ratio:.2f}$  (exact $f^*(x_i) = {q_exact:.2f}$)"
-            )
+        n_fin = int(np.sum(finished_mask))
+        hits_1 = int(np.sum(finished_mask & (hit_labels == 1)))
+        if n_fin > 0:
+            ratio = hits_1 / n_fin
+            est_str = rf"$\hat{{f}}(x_i) = {hits_1}/{n_fin} = {ratio:.2f}$"
         else:
-            title_str = (
-                f"Rollouts from $x_i$: {k_show} walk{'s' if k_show > 1 else ''}\n"
-                rf"Random walks exploring graph toward $L$  (exact $f^*(x_i) = {q_exact:.2f}$)"
-            )
-        ax.set_title(title_str, fontsize=9.5, fontweight="bold", pad=6)
+            est_str = r"$\hat{f}(x_i) = \text{—}$"
+
+        ax.set_title(
+            f"Step $t = {t_now}$  ({n_fin}/{n_demo_walks} walks hit $L$)\n"
+            rf"{est_str}  (exact $f^*(x_i) = {q_exact:.2f}$)",
+            fontsize=9.5,
+            fontweight="bold",
+            pad=6,
+        )
         ax.set_xlim(*xlim)
         ax.set_ylim(*ylim)
         ax.set_aspect("equal", adjustable="box")
@@ -485,7 +499,7 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
         fig.savefig(f"{out3}.png", dpi=300)
         fig.savefig(f"{out3}.pdf")
         plt.close(fig)
-        print(f"  Saved {out3}.{{png,pdf}} (hits={hits_so_far}/{k_show})")
+        print(f"  Saved {out3}.{{png,pdf}} (t={t_now}, hits={hits_1}/{n_fin})")
 
 
 def run_phase11_mc_random_walk() -> None:
