@@ -362,7 +362,7 @@ def _plot_phase6_knn_distance_fields(figures_dir: Path, l_seeds: int = 12) -> No
 
     toy_specs = [s for s in DATASET_SPECS if s.get("key") in ("spirals", "moons", "circles")]
     method_specs = [
-        ("harmonic", "Harmonic — " r"$\Delta_{UU} F_U = W_{UL} F_L$ (CMN)", "harmonic", None, "cmn"),
+        ("harmonic", "Harmonic Energy Minimization — " r"$\Delta_{UU} F_U = W_{UL} F_L$ (CMN)", "harmonic", None, "cmn"),
         ("1nn", "1-NN — " r"$w_i = \mathbf{1}(i = \arg\min_j d(x,x_j))$", "knn", 1, "uniform"),
         ("5nn_uniform", "5-NN (uniform) — " r"$w_i = \mathbf{1}(i \in \mathcal{N}_5(x))$", "knn", 5, "uniform"),
         ("5nn_distance", "5-NN (distance) — " r"$w_i = \mathbf{1}(i \in \mathcal{N}_5(x)) / d(x,x_i)$", "knn", 5, "distance"),

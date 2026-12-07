@@ -257,7 +257,7 @@ def make_intuition_figures(out_dir: Path) -> None:
     )
     _draw_stars(ax, X, y, L_mask)
     _style_spiral_axes(ax, X, pad=pad)
-    ax.set_title(f"Harmonic Propagation ($L \\cup U$) — {acc_harm:.0f}% acc", fontsize=10.0, fontweight="bold", pad=8)
+    ax.set_title(f"Harmonic Energy Minimization ($L \\cup U$) — {acc_harm:.0f}% acc", fontsize=9.4, fontweight="bold", pad=8)
     _add_bottom_colorbar(fig, sc_right, r"Harmonic function $f(x) \in [0, 1]$")
 
     fig.savefig(out_dir / "intro_intuition_harmonic.png", dpi=300, transparent=True)
