@@ -486,12 +486,8 @@ def _plot_phase6_knn_distance_fields(figures_dir: Path, l_seeds: int = 12) -> No
                     s=11, alpha=0.75, edgecolors="none", zorder=3,
                 )
                 ax.scatter(
-                    X_L[:, 0], X_L[:, 1], c=y_L, cmap="coolwarm",
-                    s=65, marker="o", edgecolors="white", linewidths=1.3, zorder=4,
-                )
-                ax.scatter(
-                    X_L[:, 0], X_L[:, 1], facecolors="none",
-                    s=72, marker="o", edgecolors="#222222", linewidths=0.7, zorder=5,
+                    X_L[:, 0], X_L[:, 1], c=y_L, cmap="coolwarm", vmin=0.0, vmax=1.0,
+                    s=115, marker="*", edgecolors="#111111", linewidths=0.9, zorder=5,
                 )
 
             ax.set_xlim(x_min, x_max)
