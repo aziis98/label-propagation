@@ -241,7 +241,6 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     ax = axes[0]
     ax.plot(Ss, rmse_m, "o-", color="#be185d", lw=2.0, ms=4.5, label="Monte Carlo RMSE")
     ax.fill_between(Ss, rmse_p10, rmse_p90, color="#be185d", alpha=0.14, label="10th–90th pct")
-    ax.plot(Ss, rmse_th, "--", color="#334155", lw=1.4, label=r"Binomial theory $\propto S^{-1/2}$")
     ax.set_xscale("log", base=2)
     ax.set_yscale("log")
     ax.set_xticks([1, 4, 16, 64, 256, 1024, 4096])
@@ -295,6 +294,48 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     print(f"  Saved {out1}.{{png,pdf}}")
 
     # ------------------------------------------------------------------
+    # Figure 1b: Slide left column (Accuracy + Estimate vs. Exact stacked)
+    # ------------------------------------------------------------------
+    fig, axes_s = plt.subplots(2, 1, figsize=(4.5, 5.6), constrained_layout=True)
+
+    ax = axes_s[0]
+    ax.plot(Ss, acc_m, "o-", color="#be185d", lw=2.0, ms=4.2, label="Random-walk (thresh 0.5)")
+    ax.fill_between(Ss, acc_p10, acc_p90, color="#be185d", alpha=0.14, label="10th–90th pct")
+    ax.axhline(acc_ex, color="#1e3a8a", ls="--", lw=1.4, label=f"Exact harmonic ({acc_ex:.1f}%)")
+    ax.set_xscale("log", base=2)
+    ax.set_xticks([1, 4, 16, 64, 256, 1024, 4096])
+    ax.set_xticklabels(["1", "4", "16", "64", "256", "1k", "4k"])
+    ax.set_ylim(55, 92)
+    ax.set_xlabel(r"Walks per node $S$ ($\log_2$ scale)", fontsize=9.0)
+    ax.set_ylabel(r"Accuracy on $U$ (%)", fontsize=9.0)
+    ax.set_title("Classification Accuracy", fontsize=10.0, fontweight="bold")
+    ax.grid(True, alpha=0.28)
+    ax.legend(loc="lower right", fontsize=7.6, frameon=True, framealpha=0.92)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+    ax = axes_s[1]
+    for s_val, col, sz, alp in scatter_styles:
+        f_hat = _run_mc_walks(lib, ctx, s_val, seed=777 + s_val)
+        ax.scatter(f_exact, f_hat, s=sz, color=col, alpha=alp, edgecolors="none", label=f"$S={s_val}$")
+    ax.plot([0, 1], [0, 1], "--", color="#334155", lw=1.2)
+    ax.set_xlim(-0.03, 1.03)
+    ax.set_ylim(-0.03, 1.03)
+    ax.set_xlabel(r"Exact harmonic $f^*(i)$", fontsize=9.0)
+    ax.set_ylabel(r"Random-walk $\hat{f}_S(i)$", fontsize=9.0)
+    ax.set_title("Estimate vs. Exact (Single Run)", fontsize=10.0, fontweight="bold")
+    ax.grid(True, alpha=0.28)
+    ax.legend(loc="upper left", fontsize=8.0, frameon=True, framealpha=0.92)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+    out1b = figures_dir / "phase11_mc_slide_left"
+    fig.savefig(f"{out1b}.png", dpi=300)
+    fig.savefig(f"{out1b}.pdf")
+    plt.close(fig)
+    print(f"  Saved {out1b}.{{png,pdf}}")
+
+    # ------------------------------------------------------------------
     # Figure 2: Spiral strip (Exact vs S = 1, 8, 64, 512, 4096)
     # ------------------------------------------------------------------
     panels: list[tuple[str, np.ndarray]] = [("Exact Harmonic", f_exact)]
@@ -337,16 +378,14 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     print(f"  Saved {out2}.{{png,pdf}}")
 
     # ------------------------------------------------------------------
-    # Figure 3: 3 pixel-aligned Beamer rollout frames from a single query node
+    # Figure 3: 4 pixel-aligned Beamer rollout frames from a query node with f* ~ 0.66
     # ------------------------------------------------------------------
-    # Pick an unlabeled query node with an informative intermediate/clear harmonic value
-    # near the middle of the red spiral (f_exact around 0.75..0.92)
-    cand = np.flatnonzero((f_exact > 0.70) & (f_exact < 0.95))
-    q_local = int(cand[len(cand) // 2]) if len(cand) > 0 else int(np.argmax(f_exact))
+    q_local = int(np.argmin(np.abs(f_exact - 0.66)))
     q_node = int(U_idx[q_local])
     q_exact = float(f_exact[q_local])
 
-    n_demo_walks = 10
+    frame_counts = [1, 3, 10, 25]
+    n_demo_walks = max(frame_counts)
     paths = np.zeros((n_demo_walks, MAX_STEPS), dtype=np.int32)
     lengths = np.zeros(n_demo_walks, dtype=np.int32)
     hit_labels = np.zeros(n_demo_walks, dtype=np.int32)
@@ -365,7 +404,6 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
         hit_labels.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
     )
 
-    frame_counts = [1, 3, 10]
     pad = 1.4
     xlim = (X[:, 0].min() - pad, X[:, 0].max() + pad)
     ylim = (X[:, 1].min() - pad, X[:, 1].max() + pad)
