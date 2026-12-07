@@ -470,8 +470,6 @@ def _plot_phase6_knn_distance_fields(figures_dir: Path, l_seeds: int = 12) -> No
                         Voronoi(X_L), ax=ax, show_vertices=False, show_points=False,
                         line_colors="#64748b", line_width=0.75, line_alpha=0.28,
                     )
-                else:
-                    ax.contour(xx, yy, probs, levels=[0.5], colors="#222222", linewidths=0.85, alpha=0.55)
 
                 ax.scatter(
                     X_U[:, 0], X_U[:, 1], c=y_U, cmap="coolwarm",
