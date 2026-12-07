@@ -26,6 +26,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.spatial import Voronoi, voronoi_plot_2d
 from sklearn.metrics import accuracy_score, balanced_accuracy_score
 from tqdm import tqdm
 
@@ -445,14 +446,17 @@ def _plot_phase6_knn_distance_fields(figures_dir: Path, l_seeds: int = 12) -> No
                     acc = accuracy_score(y_U, nw.predict_from_split(X_L, y_L, X_U, decision_rule="thresh", classes=classes)) * 100.0
                     dist_k = d["sorted_dists"][:, 0].reshape(xx.shape)
 
-                d_lo = float(np.min(dist_k))
-                d_hi = float(np.percentile(dist_k, 92))
-                dist_norm = np.clip((dist_k - d_lo) / (d_hi - d_lo + 1e-12), 0.0, 1.0)
-
                 probs_vis = 0.08 + 0.84 * probs
                 base_rgb = cmap(probs_vis)[..., :3]
-                fade = (0.18 + 0.50 * np.exp(-1.5 * dist_norm))[..., None]
-                rgb = fade * base_rgb + (1.0 - fade) * 0.99
+                if m_kind == "knn" and k_val == 1:
+                    # Flat Voronoi colors (no distance-field fade, no black dividing contour)
+                    rgb = 0.42 * base_rgb + 0.58 * 0.99
+                else:
+                    d_lo = float(np.min(dist_k))
+                    d_hi = float(np.percentile(dist_k, 92))
+                    dist_norm = np.clip((dist_k - d_lo) / (d_hi - d_lo + 1e-12), 0.0, 1.0)
+                    fade = (0.18 + 0.50 * np.exp(-1.5 * dist_norm))[..., None]
+                    rgb = fade * base_rgb + (1.0 - fade) * 0.99
 
                 ax.imshow(
                     rgb,
@@ -461,7 +465,13 @@ def _plot_phase6_knn_distance_fields(figures_dir: Path, l_seeds: int = 12) -> No
                     aspect="equal",
                     interpolation="bilinear",
                 )
-                ax.contour(xx, yy, probs, levels=[0.5], colors="#222222", linewidths=0.85, alpha=0.55)
+                if m_kind == "knn" and k_val == 1:
+                    voronoi_plot_2d(
+                        Voronoi(X_L), ax=ax, show_vertices=False, show_points=False,
+                        line_colors="#64748b", line_width=0.75, line_alpha=0.28,
+                    )
+                else:
+                    ax.contour(xx, yy, probs, levels=[0.5], colors="#222222", linewidths=0.85, alpha=0.55)
 
                 ax.scatter(
                     X_U[:, 0], X_U[:, 1], c=y_U, cmap="coolwarm",

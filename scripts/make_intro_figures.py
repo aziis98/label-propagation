@@ -11,6 +11,7 @@ from matplotlib.collections import LineCollection
 from matplotlib.colors import LinearSegmentedColormap
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.spatial import Voronoi, voronoi_plot_2d
 from scipy.spatial.distance import cdist
 from sklearn.metrics import accuracy_score
 
@@ -217,6 +218,10 @@ def make_intuition_figures(out_dir: Path) -> None:
     fig.subplots_adjust(left=0.02, right=0.98, top=0.92, bottom=0.16)
 
     ax.contourf(gx, gy, grid_pred, levels=[-0.5, 0.5, 1.5], colors=["#dbeafe", "#fee2e2"], alpha=0.55, zorder=0)
+    voronoi_plot_2d(
+        Voronoi(X_L), ax=ax, show_vertices=False, show_points=False,
+        line_colors="#64748b", line_width=0.75, line_alpha=0.28,
+    )
     ax.contour(gx, gy, grid_pred, levels=[0.5], colors=["#475569"], linestyles="--", linewidths=1.1, zorder=2)
 
     u_colors = np.where(y_pred_knn == 0, BLUE, RED)
