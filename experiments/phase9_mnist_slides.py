@@ -45,21 +45,21 @@ from src.local_averaging import KNNLocalAverageClassifier, NadarayaWatsonClassif
 SPECS: list[dict[str, Any]] = [
     {
         "key": "binary",
-        "title": 'MNIST Binary ("1" vs "2", Balanced, $n=2000$)',
-        "n": 2000,
+        "title": 'MNIST Binary ("1" vs "2", Balanced, $n=2048$)',
+        "n": 2048,
         "factor": 0.50,
-        "l_grid": [2, 4, 8, 16, 32, 64],
+        "l_grid": [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024],
         "lr_scale": 1.0,
         "max_iter": 15,
     },
     {
         "key": "multiclass",
-        "title": "MNIST 10-Class (Balanced, $n=2000$)",
-        "n": 2000,
+        "title": "MNIST 10-Class (Balanced, $n=2048$)",
+        "n": 2048,
         "factor": 0.20,
-        "l_grid": [16, 32, 64, 128, 256],
-        "lr_scale": 0.25,
-        "max_iter": 10,
+        "l_grid": [16, 32, 64, 128, 256, 512, 1024],
+        "lr_scale": 0.35,
+        "max_iter": 15,
     },
 ]
 
@@ -86,7 +86,9 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
             X, y, d_med = load_dataset("mnist", n_samples=n, seed=seed)
             classes = np.array([0, 1], dtype=int)
         else:
-            X, y = load_mnist_multiclass(n_samples=n, class_counts=[n // 10] * 10, seed=seed)
+            base, rem = divmod(n, 10)
+            counts = [base + (1 if i < rem else 0) for i in range(10)]
+            X, y = load_mnist_multiclass(n_samples=n, class_counts=counts, seed=seed)
             d_med = compute_median_distance(X, max_samples=2000, seed=seed)
             classes = np.arange(10, dtype=int)
 
@@ -123,16 +125,16 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
                 pred_fix = solver.predict_cmn(F_U_fix, y_L, classes=classes)
                 accs["Harmonic CMN (fixed σ)"].append(float(accuracy_score(y_U, pred_fix)))
 
-                # 2) Harmonic CMN (sigma-opt, 784D Adjoint)
+                # 2) Harmonic CMN (1D isotropic sigma-opt)
                 opt = solver.optimize_sigma_entropy(
                     X,
                     y_labeled,
-                    sigma_init=np.full(X.shape[1], sigma_fix, dtype=np.float64),
+                    sigma_init=sigma_fix,
                     eps=0.01,
                     method="adjoint",
-                    anisotropic=True,
+                    anisotropic=False,
                     max_iter=spec["max_iter"],
-                    lr=sigma_fix * spec["lr_scale"] * 10.0,
+                    lr=sigma_fix * spec["lr_scale"],
                     ftol=1e-7,
                     gtol=1e-6,
                     sigma_bounds=sigma_bounds,
@@ -200,7 +202,7 @@ def _plot_phase9(metrics_dir: Path, figures_dir: Path) -> None:
         ax.set_xticks(spec["l_grid"])
         ax.set_xticklabels([str(v) for v in spec["l_grid"]])
         ax.set_ylim(65 if key == "binary" else 30, 100 if key == "binary" else 95)
-        ax.set_xlabel(r"Labeled points $l$ ($\log_2$ scale, $n=2000$)", fontsize=10.5)
+        ax.set_xlabel(r"Labeled points $l$ ($\log_2$ scale, $n=2048$)", fontsize=10.5)
         ax.set_ylabel(r"Accuracy on $U$ (%)", fontsize=10.5)
         ax.set_title(spec["title"], fontsize=11.0, fontweight="bold")
         ax.grid(True, alpha=0.28)
