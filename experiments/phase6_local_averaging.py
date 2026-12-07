@@ -366,7 +366,7 @@ def _plot_phase6_knn_distance_fields(figures_dir: Path, l_seeds: int = 12) -> No
         ("1nn", "1-NN — " r"$w_i = \mathbf{1}(i = \arg\min_j d(x,x_j))$", "knn", 1, "uniform"),
         ("5nn_uniform", "5-NN (uniform) — " r"$w_i = \mathbf{1}(i \in \mathcal{N}_5(x))$", "knn", 5, "uniform"),
         ("5nn_distance", "5-NN (distance) — " r"$w_i = \mathbf{1}(i \in \mathcal{N}_5(x)) / d(x,x_i)$", "knn", 5, "distance"),
-        ("nw_rbf", "Nadaraya-Watson (RBF) — " r"$w_i = \exp(-d(x,x_i)^2 / \sigma^2)$", "nw", 1, "rbf"),
+        ("nw_rbf", "Nadaraya-Watson — " r"$w_i = \exp(-d(x,x_i)^2 / \sigma^2)$", "nw", 1, "rbf"),
     ]
     cmap = plt.get_cmap("coolwarm")
 
