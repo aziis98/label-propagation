@@ -26,16 +26,7 @@ from src.local_averaging import KNNLocalAverageClassifier
 BLUE = "#1d4ed8"
 RED = "#dc2626"
 DIV_CMAP = LinearSegmentedColormap.from_list(
-    "blue_white_red_wide",
-    [
-        (0.00, "#1d4ed8"),
-        (0.18, "#60a5fa"),
-        (0.38, "#f1f5f9"),
-        (0.50, "#ffffff"),
-        (0.62, "#f1f5f9"),
-        (0.82, "#f87171"),
-        (1.00, "#dc2626"),
-    ],
+    "blue_white_red", ["#1d4ed8", "#60a5fa", "#f1f5f9", "#f87171", "#dc2626"]
 )
 
 
