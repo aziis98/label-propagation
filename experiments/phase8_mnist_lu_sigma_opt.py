@@ -32,7 +32,7 @@ from src.experiment_utils import cached_step, write_csv
 from src.harmonic_solver import HarmonicSolver
 
 L_GRID = [2, 4, 8, 16, 32, 64]
-U_GRID = [128, 256, 512, 1024]
+U_GRID = [128, 256, 512, 1024, 2048]
 
 
 @cached_step("Phase 8a (Compute MNIST_bin (l, u) Sigma-Opt Grid)")
@@ -41,7 +41,7 @@ def _compute_phase8_grid(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -
     print("PHASE 8: MNIST_bin (l, u) Grid — Isotropic vs Anisotropic Sigma-Opt vs 1-NN")
     print("=" * 90)
 
-    n_pool = 1200
+    n_pool = 2200
     X_pool, y_pool, d_med = load_dataset("mnist", n_samples=n_pool, seed=seed)
     sigma_init = 0.50 * d_med
     sigma_bounds = (0.05 * d_med, 50.0 * d_med)

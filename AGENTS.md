@@ -7,4 +7,4 @@
 ## Main Repository Workflow
 - Keep core algorithms in `src/` and keep `experiments/` as thin glue scripts for data loading, running experiments, and plotting.
 - Do not track generated `results/` in `main` (publish to the orphan `results` branch via `uv run python scripts/publish_results.py`).
-- On `main`, wait for user approval before committing changes.
+- On `main`, auto-commit verified changes after completing each task.
