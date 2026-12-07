@@ -25,7 +25,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.metrics import accuracy_score
-from sklearn.model_selection import StratifiedKFold
 from tqdm import tqdm
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -68,7 +67,7 @@ SPECS: list[dict[str, Any]] = [
 
 METHODS: list[tuple[str, str, str, float]] = [
     ("Harmonic CMN (784D σ-opt)", "D-", "#1e3a8a", 2.2),
-    ("Harmonic CMN (1D CV σ)", "o--", "#3b82f6", 1.9),
+    ("Harmonic CMN (1D Grid H)", "o--", "#3b82f6", 1.9),
     ("Nadaraya-Watson (LOOCV σ)", "s-.", "#d97706", 1.7),
     ("1-NN", "^:", "#c0392b", 1.8),
     ("5-NN", "v:", "#2a9d8f", 1.6),
@@ -125,39 +124,25 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
                 y_labeled = np.full(n, -1, dtype=int)
                 y_labeled[L_idx] = y_L
 
-                # 1) Harmonic CMN (per-l k-fold CV sigma on L, fallback to sigma_fix if min class count < 2)
+                # 1) Harmonic CMN (1D Grid Search minimizing smoothed entropy H(f_U))
                 F_L = np.zeros((l_val, n_classes), dtype=np.float64)
                 for c_i, c_v in enumerate(classes):
                     F_L[y_L == c_v, c_i] = 1.0
-                min_cls_cnt = int(np.min([np.sum(y_L == c_v) for c_v in classes]))
-                if min_cls_cnt >= 2:
-                    n_folds = min(5, min_cls_cnt)
-                    skf = StratifiedKFold(n_splits=n_folds, shuffle=True, random_state=s)
-                    best_c, best_cv = spec["factor"], -1.0
-                    for c_val, (s_cv, W_cv) in cv_solvers.items():
-                        try:
-                            fold_accs = []
-                            for tr, va in skf.split(L_idx, y_L):
-                                L_tr, L_va = L_idx[tr], L_idx[va]
-                                U_cv = np.concatenate([U_idx, L_va])
-                                F_Ltr = np.zeros((len(L_tr), n_classes), dtype=np.float64)
-                                for c_i, c_v in enumerate(classes):
-                                    F_Ltr[y[L_tr] == c_v, c_i] = 1.0
-                                F_Ucv = s_cv.solve_harmonic(W_cv, L_tr, U_cv, F_Ltr)
-                                pred_va = s_cv.predict_cmn(F_Ucv, y[L_tr], classes=classes)[-len(L_va):]
-                                fold_accs.append(float(accuracy_score(y[L_va], pred_va)))
-                            mean_cv = float(np.mean(fold_accs))
-                            if mean_cv > best_cv:
-                                best_cv = mean_cv
-                                best_c = c_val
-                        except np.linalg.LinAlgError:
-                            continue
-                else:
-                    best_c = spec["factor"]
+                best_c, best_H = spec["factor"], float("inf")
+                for c_val, (s_grid, W_grid) in cv_solvers.items():
+                    try:
+                        f_u_g, *_ = s_grid.solve_pagerank_harmonic(W_grid, L_idx, U_idx, F_L, eps=0.01)
+                        p_g = np.clip(f_u_g, 1e-12, 1.0 - 1e-12)
+                        H_g = float(-np.mean(np.sum(p_g * np.log(p_g), axis=1)))
+                        if H_g < best_H:
+                            best_H = H_g
+                            best_c = c_val
+                    except np.linalg.LinAlgError:
+                        continue
                 s_best, W_best = cv_solvers[best_c]
-                F_U_cv = s_best.solve_harmonic(W_best, L_idx, U_idx, F_L)
-                pred_cv = s_best.predict_cmn(F_U_cv, y_L, classes=classes)
-                accs["Harmonic CMN (1D CV σ)"].append(float(accuracy_score(y_U, pred_cv)))
+                F_U_grid = s_best.solve_harmonic(W_best, L_idx, U_idx, F_L)
+                pred_grid = s_best.predict_cmn(F_U_grid, y_L, classes=classes)
+                accs["Harmonic CMN (1D Grid H)"].append(float(accuracy_score(y_U, pred_grid)))
 
                 # 2) Harmonic CMN (784D anisotropic sigma-opt)
                 opt = solver.optimize_sigma_entropy(
@@ -204,7 +189,7 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
 
             print(
                 f"  l={l_val:3d} | 784D-Opt: {np.mean(accs['Harmonic CMN (784D σ-opt)'])*100:5.1f}% "
-                f"| 1D-CV: {np.mean(accs['Harmonic CMN (1D CV σ)'])*100:5.1f}% "
+                f"| 1D-Grid: {np.mean(accs['Harmonic CMN (1D Grid H)'])*100:5.1f}% "
                 f"| NW(LOO): {np.mean(accs['Nadaraya-Watson (LOOCV σ)'])*100:5.1f}% "
                 f"| 1-NN: {np.mean(accs['1-NN'])*100:5.1f}% "
                 f"| 5-NN: {np.mean(accs['5-NN'])*100:5.1f}%"
