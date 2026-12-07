@@ -38,7 +38,7 @@ def _load_intro_spiral() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     for cls in (0, 1):
         cls_idx = np.flatnonzero(y == cls)
         order = cls_idx[np.argsort(r[cls_idx])]
-        picks = [order[int(len(order) * q)] for q in (0.12, 0.52, 0.88)]
+        picks = [order[int(len(order) * q)] for q in (0.08, 0.28, 0.50, 0.72, 0.92)]
         L_idx_list.extend(int(p) for p in picks)
 
     L_mask = np.zeros(len(X), dtype=bool)
@@ -90,12 +90,12 @@ def _draw_stars(ax: plt.Axes, X: np.ndarray, y: np.ndarray, L_mask: np.ndarray) 
     L0 = L_mask & (y == 0)
     L1 = L_mask & (y == 1)
     ax.scatter(
-        X[L0, 0], X[L0, 1], s=270, marker="*", color=BLUE,
-        edgecolors="white", linewidths=0.9, label=r"Labeled $L$ ($y=0$)", zorder=5,
+        X[L0, 0], X[L0, 1], s=405, marker="*", color=BLUE,
+        edgecolors="white", linewidths=1.0, label=r"Labeled $L$ ($y=0$)", zorder=5,
     )
     ax.scatter(
-        X[L1, 0], X[L1, 1], s=270, marker="*", color=RED,
-        edgecolors="white", linewidths=0.9, label=r"Labeled $L$ ($y=1$)", zorder=5,
+        X[L1, 0], X[L1, 1], s=405, marker="*", color=RED,
+        edgecolors="white", linewidths=1.0, label=r"Labeled $L$ ($y=1$)", zorder=5,
     )
 
 
@@ -126,7 +126,7 @@ def _draw_spiral_base(
         fontsize=8.2,
         handletextpad=0.25,
         columnspacing=0.9,
-        markerscale=0.75,
+        markerscale=0.58,
     )
 
 
