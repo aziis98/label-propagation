@@ -108,10 +108,10 @@ def _build_csr_cdf(W: np.ndarray, tol: float = 1e-12) -> tuple[np.ndarray, np.nd
     return row_ptr, col_idx, cdf_arr
 
 
-def _setup_slide12_spiral() -> dict[str, Any]:
-    """Return exact Slide 12 Two-Spirals data, split, weight matrix, and exact harmonic f*."""
-    X, y, d_med = load_dataset("spirals", n_samples=400, seed=42)
-    sigma = 0.15 * d_med
+def _setup_slide12_moons() -> dict[str, Any]:
+    """Return exact Slide 12 Two-Moons data, split, weight matrix, and exact harmonic f*."""
+    X, y, d_med = load_dataset("moons", n_samples=400, seed=42)
+    sigma = 0.25 * d_med
     L_idx, U_idx = sample_stratified_split(y, l=12, u=None, seed=42)
 
     solver = HarmonicSolver(sigma=sigma, epsilon_reg=1e-10)
@@ -165,15 +165,15 @@ def _run_mc_walks(lib: ctypes.CDLL, ctx: dict[str, Any], n_walks: int, seed: int
 @cached_step("Phase 11a (Compute Monte Carlo Random-Walk Convergence)")
 def _compute_phase11(metrics_dir: Path) -> None:
     print("=" * 90)
-    print("PHASE 11: Monte Carlo Random-Walk Convergence (Two Spirals, n=400, l=12, fixed sigma)")
+    print("PHASE 11: Monte Carlo Random-Walk Convergence (Two Moons, n=400, l=12, fixed sigma)")
     print("=" * 90)
     t0 = time.perf_counter()
     lib = _load_cpp_lib()
-    ctx = _setup_slide12_spiral()
+    ctx = _setup_slide12_moons()
     f_exact = ctx["f_exact"]
     y_U = ctx["y"][ctx["U_idx"]]
     var_mean = float(np.mean(f_exact * (1.0 - f_exact)))
-    print(f"  sigma={ctx['sigma']:.4f} (0.15 * d_med={ctx['d_med']:.4f}) | Exact Harmonic acc={ctx['acc_exact']*100:.2f}%")
+    print(f"  sigma={ctx['sigma']:.4f} (0.25 * d_med={ctx['d_med']:.4f}) | Exact Harmonic acc={ctx['acc_exact']*100:.2f}%")
 
     rows: list[dict[str, Any]] = []
     for s_val in S_GRID:
@@ -213,7 +213,7 @@ def _compute_phase11(metrics_dir: Path) -> None:
 @cached_step("Phase 11b (Plot Monte Carlo Convergence, Spiral Strip & Rollout Frames)")
 def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     lib = _load_cpp_lib()
-    ctx = _setup_slide12_spiral()
+    ctx = _setup_slide12_moons()
     X, y = ctx["X"], ctx["y"]
     L_idx, U_idx = ctx["L_idx"], ctx["U_idx"]
     f_exact = ctx["f_exact"]
@@ -305,7 +305,7 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     ax.set_xscale("log", base=2)
     ax.set_xticks([1, 4, 16, 64, 256, 1024, 4096])
     ax.set_xticklabels(["1", "4", "16", "64", "256", "1k", "4k"])
-    ax.set_ylim(55, 92)
+    ax.set_ylim(55, 102)
     ax.set_xlabel(r"Walks per node $S$ ($\log_2$ scale)", fontsize=9.0)
     ax.set_ylabel(r"Accuracy on $U$ (%)", fontsize=9.0)
     ax.set_title("Classification Accuracy", fontsize=10.0, fontweight="bold")
@@ -404,52 +404,58 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
         hit_labels.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
     )
 
-    pad = 1.4
+    pad = 0.18
     xlim = (X[:, 0].min() - pad, X[:, 0].max() + pad)
     ylim = (X[:, 1].min() - pad, X[:, 1].max() + pad)
 
     for f_idx, k_show in enumerate(frame_counts, 1):
-        fig, ax = plt.subplots(figsize=(4.8, 4.9))
-        fig.subplots_adjust(left=0.03, right=0.97, top=0.88, bottom=0.04)
+        is_final = (f_idx == len(frame_counts))
+        fig, ax = plt.subplots(figsize=(5.4, 3.8))
+        fig.subplots_adjust(left=0.03, right=0.97, top=0.84, bottom=0.04)
 
-        # Base spiral points
-        ax.scatter(X[U_idx, 0], X[U_idx, 1], s=18, color="#cbd5e1", edgecolors="none", zorder=1)
-        ax.scatter(X[L0, 0], X[L0, 1], s=210, marker="*", color=BLUE, edgecolors="white", linewidths=0.8, zorder=5)
-        ax.scatter(X[L1, 0], X[L1, 1], s=210, marker="*", color=RED, edgecolors="white", linewidths=0.8, zorder=5)
+        # Base Two-Moons points
+        ax.scatter(X[U_idx, 0], X[U_idx, 1], s=20, color="#cbd5e1", edgecolors="none", zorder=1)
+        ax.scatter(X[L0, 0], X[L0, 1], s=220, marker="*", color=BLUE, edgecolors="white", linewidths=0.8, zorder=5)
+        ax.scatter(X[L1, 0], X[L1, 1], s=220, marker="*", color=RED, edgecolors="white", linewidths=0.8, zorder=5)
 
-        # Draw walks 0..k_show-1 (older walks fainter, newest walk highlighted)
+        # Draw walks 0..k_show-1: gray in frames 1..3, colored by endpoint label in final frame
         for w in range(k_show):
             plen = int(lengths[w])
             pts = X[paths[w, :plen]]
-            col = RED if hit_labels[w] == 1 else BLUE
-            is_latest = (w == k_show - 1)
+            if is_final:
+                col = RED if hit_labels[w] == 1 else BLUE
+                lw = 1.15
+                alp = 0.55
+            else:
+                is_latest = (w == k_show - 1)
+                col = "#334155" if is_latest else "#64748b"
+                lw = 1.8 if is_latest else 0.9
+                alp = 0.85 if is_latest else 0.32
             if len(pts) >= 2:
                 segs = np.stack([pts[:-1], pts[1:]], axis=1)
-                lc = LineCollection(
-                    segs,
-                    colors=col,
-                    linewidths=1.8 if is_latest else 0.9,
-                    alpha=0.85 if is_latest else 0.30,
-                    zorder=3 if is_latest else 2,
-                )
+                lc = LineCollection(segs, colors=col, linewidths=lw, alpha=alp, zorder=3 if (not is_final and w == k_show - 1) else 2)
                 ax.add_collection(lc)
 
         # Highlight query start node
         ax.scatter(
-            [X[q_node, 0]], [X[q_node, 1]], s=110, marker="o",
+            [X[q_node, 0]], [X[q_node, 1]], s=115, marker="o",
             color="#facc15", edgecolors="#0f172a", linewidths=1.4, zorder=6,
             label=r"Query node $x_i$",
         )
 
         hits_so_far = int(np.sum(hit_labels[:k_show] == 1))
         ratio = hits_so_far / k_show
-        ax.set_title(
-            f"Rollouts from $x_i$: {k_show} walk{'s' if k_show > 1 else ''}\n"
-            rf"$\hat{{f}}(x_i) = {hits_so_far}/{k_show} = {ratio:.2f}$  (exact $f^*(x_i) = {q_exact:.2f}$)",
-            fontsize=9.8,
-            fontweight="bold",
-            pad=6,
-        )
+        if is_final:
+            title_str = (
+                f"Rollouts from $x_i$: {k_show} walks (colored by hit label)\n"
+                rf"$\hat{{f}}(x_i) = {hits_so_far}/{k_show} = {ratio:.2f}$  (exact $f^*(x_i) = {q_exact:.2f}$)"
+            )
+        else:
+            title_str = (
+                f"Rollouts from $x_i$: {k_show} walk{'s' if k_show > 1 else ''}\n"
+                rf"Random walks exploring graph toward $L$  (exact $f^*(x_i) = {q_exact:.2f}$)"
+            )
+        ax.set_title(title_str, fontsize=9.5, fontweight="bold", pad=6)
         ax.set_xlim(*xlim)
         ax.set_ylim(*ylim)
         ax.set_aspect("equal", adjustable="box")
