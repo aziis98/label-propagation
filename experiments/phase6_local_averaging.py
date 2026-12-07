@@ -446,12 +446,22 @@ def _plot_phase6_knn_distance_fields(figures_dir: Path, l_seeds: int = 12) -> No
                     acc = accuracy_score(y_U, nw.predict_from_split(X_L, y_L, X_U, decision_rule="thresh", classes=classes)) * 100.0
                     dist_k = d["sorted_dists"][:, 0].reshape(xx.shape)
 
-                probs_vis = 0.08 + 0.84 * probs
-                base_rgb = cmap(probs_vis)[..., :3]
                 if m_kind == "knn" and k_val == 1:
+                    probs_vis = 0.08 + 0.84 * probs
+                    base_rgb = cmap(probs_vis)[..., :3]
                     # Flat Voronoi colors (no distance-field fade, no black dividing contour)
                     rgb = 0.42 * base_rgb + 0.58 * 0.99
+                elif m_kind == "knn" and k_val == 5:
+                    probs_vis = 0.04 + 0.92 * probs
+                    base_rgb = cmap(probs_vis)[..., :3]
+                    d_lo = float(np.min(dist_k))
+                    d_hi = float(np.percentile(dist_k, 92))
+                    dist_norm = np.clip((dist_k - d_lo) / (d_hi - d_lo + 1e-12), 0.0, 1.0)
+                    fade = (0.34 + 0.52 * np.exp(-1.2 * dist_norm))[..., None]
+                    rgb = fade * base_rgb + (1.0 - fade) * 0.99
                 else:
+                    probs_vis = 0.08 + 0.84 * probs
+                    base_rgb = cmap(probs_vis)[..., :3]
                     d_lo = float(np.min(dist_k))
                     d_hi = float(np.percentile(dist_k, 92))
                     dist_norm = np.clip((dist_k - d_lo) / (d_hi - d_lo + 1e-12), 0.0, 1.0)
