@@ -1,0 +1,6 @@
+check_id,status,key_metric,detail
+Check_1_Scale_Anisotropy,PASS,xy_d2_share_raw=99.765%; xy_d2_share_std=40.77%,std(x_m)=3720.4m vs std(a)=0.802m/s^2 -> all std=1.0 in X_std
+Check_2_Sentinels_Degrees,PASS,"NaN=0, -777=0, deg_min(0.50)=9.05e-11","v_max=33.56m/s, |a|_max=13.04m/s^2, deg_min(0.20)=1.689e-63"
+Check_3_Stationary_kNN,PASS,"ds<0.5m=11.5%, v<0.1=5.9%, k10_comp=1","near_dup_pairs=4; k5_comp=2 (giant=2189), k10_comp=1 (giant=2200)"
+Check_4_Distance_Window,PASS,"d_med(bin)=2.9558, d_med(4bal)=2.9545","bin[p5,p95]=[1.13, 5.38], d_1NN_med=0.258"
+Check_5_Balance_Overlap,PASS,"pts_overlap_500m(4cls)=63.0%, (bin)=36.0%","trajs={'walk': 27, 'bike': 25, 'bus': 27, 'car': 26}; bin_3traj_L=309"
