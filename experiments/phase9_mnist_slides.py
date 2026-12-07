@@ -67,8 +67,8 @@ SPECS: list[dict[str, Any]] = [
 ]
 
 METHODS: list[tuple[str, str, str, float]] = [
-    ("Harmonic CMN (σ-opt)", "D-", "#1e3a8a", 2.2),
-    ("Harmonic CMN (CV σ)", "o--", "#3b82f6", 1.9),
+    ("Harmonic CMN (784D σ-opt)", "D-", "#1e3a8a", 2.2),
+    ("Harmonic CMN (1D CV σ)", "o--", "#3b82f6", 1.9),
     ("Nadaraya-Watson (LOOCV σ)", "s-.", "#d97706", 1.7),
     ("1-NN", "^:", "#c0392b", 1.8),
     ("5-NN", "v:", "#2a9d8f", 1.6),
@@ -157,16 +157,16 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
                 s_best, W_best = cv_solvers[best_c]
                 F_U_cv = s_best.solve_harmonic(W_best, L_idx, U_idx, F_L)
                 pred_cv = s_best.predict_cmn(F_U_cv, y_L, classes=classes)
-                accs["Harmonic CMN (CV σ)"].append(float(accuracy_score(y_U, pred_cv)))
+                accs["Harmonic CMN (1D CV σ)"].append(float(accuracy_score(y_U, pred_cv)))
 
-                # 2) Harmonic CMN (1D isotropic sigma-opt)
+                # 2) Harmonic CMN (784D anisotropic sigma-opt)
                 opt = solver.optimize_sigma_entropy(
                     X,
                     y_labeled,
                     sigma_init=sigma_fix,
                     eps=0.01,
                     method="adjoint",
-                    anisotropic=False,
+                    anisotropic=True,
                     max_iter=spec["max_iter"],
                     lr=sigma_fix * spec["lr_scale"],
                     ftol=1e-7,
@@ -178,7 +178,7 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
                     pred_opt = classes[(f_tilde >= 0.5).astype(int)]
                 else:
                     pred_opt = classes[np.argmax(f_tilde, axis=1)]
-                accs["Harmonic CMN (σ-opt)"].append(float(accuracy_score(y_U, pred_opt)))
+                accs["Harmonic CMN (784D σ-opt)"].append(float(accuracy_score(y_U, pred_opt)))
 
                 # 3) NW (LOOCV-tuned sigma), 1-NN, 5-NN
                 loocv = NadarayaWatsonClassifier.select_sigma_loocv(
@@ -203,8 +203,8 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
                 })
 
             print(
-                f"  l={l_val:3d} | Opt: {np.mean(accs['Harmonic CMN (σ-opt)'])*100:5.1f}% "
-                f"| CV: {np.mean(accs['Harmonic CMN (CV σ)'])*100:5.1f}% "
+                f"  l={l_val:3d} | 784D-Opt: {np.mean(accs['Harmonic CMN (784D σ-opt)'])*100:5.1f}% "
+                f"| 1D-CV: {np.mean(accs['Harmonic CMN (1D CV σ)'])*100:5.1f}% "
                 f"| NW(LOO): {np.mean(accs['Nadaraya-Watson (LOOCV σ)'])*100:5.1f}% "
                 f"| 1-NN: {np.mean(accs['1-NN'])*100:5.1f}% "
                 f"| 5-NN: {np.mean(accs['5-NN'])*100:5.1f}%"
@@ -233,7 +233,7 @@ def _plot_phase9(metrics_dir: Path, figures_dir: Path) -> None:
             m = np.array([float(r["acc_mean"]) * 100.0 for r in sub])
             s = np.array([float(r["acc_std"]) * 100.0 for r in sub])
             ax.plot(ls, m, fmt, color=col, lw=lw, ms=5.0, label=m_name)
-            if m_name in ("Harmonic CMN (σ-opt)", "1-NN"):
+            if m_name in ("Harmonic CMN (784D σ-opt)", "1-NN"):
                 ax.fill_between(ls, m - s, m + s, color=col, alpha=0.11)
 
         ax.set_xscale("log", base=2)
