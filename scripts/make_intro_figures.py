@@ -91,11 +91,11 @@ def _draw_stars(ax: plt.Axes, X: np.ndarray, y: np.ndarray, L_mask: np.ndarray) 
     L1 = L_mask & (y == 1)
     ax.scatter(
         X[L0, 0], X[L0, 1], s=405, marker="*", color=BLUE,
-        edgecolors="white", linewidths=1.8, label=r"Labeled $L$ ($y=0$)", zorder=5,
+        edgecolors="#93c5fd", linewidths=1.8, label=r"Labeled $L$ ($y=0$)", zorder=5,
     )
     ax.scatter(
         X[L1, 0], X[L1, 1], s=405, marker="*", color=RED,
-        edgecolors="white", linewidths=1.8, label=r"Labeled $L$ ($y=1$)", zorder=5,
+        edgecolors="#fca5a5", linewidths=1.8, label=r"Labeled $L$ ($y=1$)", zorder=5,
     )
 
 
