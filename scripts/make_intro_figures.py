@@ -41,8 +41,8 @@ def _draw_spiral_base(
     y: np.ndarray,
     L_mask: np.ndarray,
     show_graph: bool = False,
-    sigma: float = 3.2,
-    min_weight: float = 0.015,
+    sigma: float = 3.0,
+    min_weight: float = 0.026,
 ) -> None:
     """Draw the minimal spiral scatter (and optionally its RBF distance-induced graph)."""
     U_mask = ~L_mask
