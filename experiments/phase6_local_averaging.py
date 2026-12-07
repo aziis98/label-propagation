@@ -450,7 +450,7 @@ def _plot_phase6_knn_distance_fields(figures_dir: Path, l_seeds: int = 12) -> No
                     probs_vis = 0.08 + 0.84 * probs
                     base_rgb = cmap(probs_vis)[..., :3]
                     # Flat Voronoi colors (no distance-field fade, no black dividing contour)
-                    rgb = 0.42 * base_rgb + 0.58 * 0.99
+                    rgb = 0.20 * base_rgb + 0.80 * 0.99
                 elif m_kind == "knn" and k_val == 5:
                     probs_vis = 0.04 + 0.92 * probs
                     base_rgb = cmap(probs_vis)[..., :3]
