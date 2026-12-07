@@ -20,12 +20,14 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.datasets import make_two_spirals
 from src.harmonic_solver import HarmonicSolver
-from src.local_averaging import KNNLocalAverageClassifier
+from src.local_averaging import NadarayaWatsonClassifier
 
 
 BLUE = "#1d4ed8"
 RED = "#dc2626"
-DIV_CMAP = LinearSegmentedColormap.from_list("blue_gray_red", [BLUE, "#e2e8f0", RED])
+DIV_CMAP = LinearSegmentedColormap.from_list(
+    "blue_white_red", ["#1d4ed8", "#60a5fa", "#f1f5f9", "#f87171", "#dc2626"]
+)
 
 
 def _load_intro_spiral() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -150,69 +152,81 @@ def make_ssl_spirals_figures(out_dir: Path) -> None:
 
 
 def make_intuition_figures(out_dir: Path) -> None:
-    """Generate side-by-side Method Intuition figures: 1-NN (Euclidean) vs Harmonic."""
+    """Generate side-by-side Method Intuition figures with continuous [0, 1] coloring."""
     X, y, L_mask = _load_intro_spiral()
     L_idx = np.flatnonzero(L_mask)
     U_idx = np.flatnonzero(~L_mask)
     X_L, y_L = X[L_idx], y[L_idx]
     X_U, y_U = X[U_idx], y[U_idx]
+    classes = np.array([0, 1], dtype=int)
 
     pad = 1.4
     x_min, x_max = X[:, 0].min() - pad, X[:, 0].max() + pad
     y_min, y_max = X[:, 1].min() - pad, X[:, 1].max() + pad
 
-    # 1) Supervised 1-NN (Euclidean Voronoi)
-    knn = KNNLocalAverageClassifier(k=1, weights="uniform")
-    y_pred_knn = knn.predict_from_split(X_L, y_L, X_U)
-    acc_knn = accuracy_score(y_U, y_pred_knn) * 100.0
+    def _add_bottom_colorbar(fig: plt.Figure, mappable: plt.cm.ScalarMappable, label: str) -> None:
+        cax = fig.add_axes([0.18, 0.085, 0.64, 0.026])
+        cbar = fig.colorbar(mappable, cax=cax, orientation="horizontal", ticks=[0.0, 0.5, 1.0])
+        cbar.ax.set_xticklabels(["0", "0.5", "1"], fontsize=8.0)
+        cbar.set_label(label, fontsize=8.5, labelpad=3)
+        cbar.outline.set_linewidth(0.5)
+        cbar.outline.set_edgecolor("#94a3b8")
+
+    # 1) Supervised Euclidean kernel (Nadaraya-Watson on L, continuous [0, 1] field)
+    nw = NadarayaWatsonClassifier(sigma=6.5)
+    p_nw = nw.predict_proba_from_split(X_L, y_L, X_U, classes=classes)[:, 1]
+    acc_nw = accuracy_score(y_U, (p_nw >= 0.5).astype(int)) * 100.0
 
     gx, gy = np.meshgrid(np.linspace(x_min, x_max, 260), np.linspace(y_min, y_max, 260))
     grid_pts = np.column_stack([gx.ravel(), gy.ravel()])
-    grid_pred = knn.predict_from_split(X_L, y_L, grid_pts).reshape(gx.shape)
+    grid_p = nw.predict_proba_from_split(X_L, y_L, grid_pts, classes=classes)[:, 1].reshape(gx.shape)
 
-    fig, ax = plt.subplots(figsize=(4.4, 4.5))
+    fig, ax = plt.subplots(figsize=(4.4, 5.0))
     fig.patch.set_alpha(0.0)
     ax.set_facecolor("none")
-    fig.subplots_adjust(left=0.02, right=0.98, top=0.90, bottom=0.02)
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.92, bottom=0.16)
 
-    ax.contourf(gx, gy, grid_pred, levels=[-0.5, 0.5, 1.5], colors=["#dbeafe", "#fee2e2"], alpha=0.55, zorder=0)
-    ax.contour(gx, gy, grid_pred, levels=[0.5], colors=["#475569"], linestyles="--", linewidths=1.1, zorder=2)
+    ax.contourf(gx, gy, grid_p, levels=np.linspace(0.0, 1.0, 41), cmap=DIV_CMAP, vmin=0.0, vmax=1.0, alpha=0.28, zorder=0)
+    ax.contour(gx, gy, grid_p, levels=[0.5], colors=["#475569"], linestyles="--", linewidths=1.0, zorder=2)
 
-    u_colors = np.where(y_pred_knn == 0, BLUE, RED)
-    ax.scatter(X_U[:, 0], X_U[:, 1], s=22, c=u_colors, alpha=0.82, edgecolors="white", linewidths=0.25, zorder=3)
+    sc_left = ax.scatter(
+        X_U[:, 0], X_U[:, 1], s=26, c=p_nw, cmap=DIV_CMAP, vmin=0.0, vmax=1.0,
+        alpha=0.95, edgecolors="#334155", linewidths=0.30, zorder=3,
+    )
     _draw_stars(ax, X, y, L_mask)
     _style_spiral_axes(ax, X, pad=pad)
-    ax.set_title(f"Supervised Only (1-NN on $L$) — {acc_knn:.0f}% acc", fontsize=10.5, fontweight="bold", pad=8)
+    ax.set_title(f"Supervised Euclidean (RBF on $L$) — {acc_nw:.0f}% acc", fontsize=10.0, fontweight="bold", pad=8)
+    _add_bottom_colorbar(fig, sc_left, r"Predicted score $f_{\mathrm{Euc}}(x) \in [0, 1]$")
 
     fig.savefig(out_dir / "intro_intuition_euclidean.png", dpi=300, transparent=True)
     fig.savefig(out_dir / "intro_intuition_euclidean.pdf", transparent=True)
     plt.close(fig)
-    print(f"[OK] Saved intro_intuition_euclidean (acc={acc_knn:.1f}%)")
+    print(f"[OK] Saved intro_intuition_euclidean (acc={acc_nw:.1f}%)")
 
-    # 2) Harmonic Label Propagation on the similarity graph
-    solver = HarmonicSolver(sigma=1.9, epsilon_reg=1e-10)
+    # 2) Harmonic Label Propagation on the similarity graph (continuous [0, 1] field)
+    solver = HarmonicSolver(sigma=2.2, epsilon_reg=1e-10)
     W = solver.build_weight_matrix(X)
     F_L = np.zeros((len(L_idx), 2), dtype=np.float64)
     F_L[y_L == 0, 0] = 1.0
     F_L[y_L == 1, 1] = 1.0
     F_U = solver.solve_harmonic(W, L_idx, U_idx, F_L)
     f_prob = np.clip(F_U[:, 1], 0.0, 1.0)
-    y_pred_harm = solver.predict_cmn(F_U, y_L, classes=np.array([0, 1]))
-    acc_harm = accuracy_score(y_U, y_pred_harm) * 100.0
+    acc_harm = accuracy_score(y_U, (f_prob >= 0.5).astype(int)) * 100.0
 
-    fig, ax = plt.subplots(figsize=(4.4, 4.5))
+    fig, ax = plt.subplots(figsize=(4.4, 5.0))
     fig.patch.set_alpha(0.0)
     ax.set_facecolor("none")
-    fig.subplots_adjust(left=0.02, right=0.98, top=0.90, bottom=0.02)
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.92, bottom=0.16)
 
     _add_graph_edges(ax, X, alpha_scale=0.85)
-    ax.scatter(
-        X_U[:, 0], X_U[:, 1], s=24, c=f_prob, cmap=DIV_CMAP, vmin=0.0, vmax=1.0,
-        alpha=0.92, edgecolors="white", linewidths=0.25, zorder=3,
+    sc_right = ax.scatter(
+        X_U[:, 0], X_U[:, 1], s=26, c=f_prob, cmap=DIV_CMAP, vmin=0.0, vmax=1.0,
+        alpha=0.95, edgecolors="#334155", linewidths=0.30, zorder=3,
     )
     _draw_stars(ax, X, y, L_mask)
     _style_spiral_axes(ax, X, pad=pad)
-    ax.set_title(f"Harmonic Propagation ($L \\cup U$) — {acc_harm:.0f}% acc", fontsize=10.5, fontweight="bold", pad=8)
+    ax.set_title(f"Harmonic Propagation ($L \\cup U$) — {acc_harm:.0f}% acc", fontsize=10.0, fontweight="bold", pad=8)
+    _add_bottom_colorbar(fig, sc_right, r"Harmonic function $f(x) \in [0, 1]$")
 
     fig.savefig(out_dir / "intro_intuition_harmonic.png", dpi=300, transparent=True)
     fig.savefig(out_dir / "intro_intuition_harmonic.pdf", transparent=True)
