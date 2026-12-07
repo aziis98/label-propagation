@@ -47,7 +47,7 @@ SPECS: list[dict[str, Any]] = [
         "key": "binary",
         "title": 'MNIST Binary ("1" vs "2", Balanced, $n=2048$)',
         "n": 2048,
-        "factor": 0.50,
+        "factor": 0.15,
         "l_grid": [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024],
         "lr_scale": 1.0,
         "max_iter": 15,
