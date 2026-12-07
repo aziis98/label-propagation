@@ -40,6 +40,7 @@ label-propagation/
 │   ├── phase4_knn_toy2d.py           # Phase 4: Sparse k-NN vs dense RBF (Toy 2D)
 │   ├── phase5_multiclass_mnist.py    # Phase 5: 10-class MNIST (Balanced vs Imbalanced)
 │   ├── phase6_local_averaging.py     # Phase 6: Harmonic Diffusion vs Local Averaging (NW & k-NN)
+│   ├── phase7_mnist_multiclass_sigma.py # Phase 7: 10-class MNIST sigma optimization & digit graph
 │   ├── appendix0_geolife_prep.py     # App. 0: Raw GeoLife v1.3 parsing, kinematic features, master pool
 │   ├── appendix0b_geolife_eda.py     # App. 0-bis: 5 anti-leakage diagnostic EDA checks
 │   ├── appendix1_geolife_binary.py   # App. 1: Binary benchmark Geolife_bin (walk vs car_bus)

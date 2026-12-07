@@ -10,7 +10,7 @@ Modular, reproducible implementation and experimental benchmark of **Semi-Superv
 
 ```text
 .
-├── main.py                      # Unified CLI entry point (--phase {1..6,appendix,cv,overfit,all} [--force] [--publish])
+├── main.py                      # Unified CLI entry point (--phase {1..7,appendix,cv,overfit,all} [--force] [--publish])
 ├── pyproject.toml / uv.lock     # Python (>= 3.14) dependencies managed via uv
 ├── .python-version              # Pinned Python version
 ├── .gitignore                   # Excludes raw data (~1.6 GB), generated results/, .venv, and local caches
@@ -32,6 +32,7 @@ Modular, reproducible implementation and experimental benchmark of **Semi-Superv
 │   ├── phase4_knn_toy2d.py
 │   ├── phase5_multiclass_mnist.py
 │   ├── phase6_local_averaging.py
+│   ├── phase7_mnist_multiclass_sigma.py
 │   ├── appendix0_geolife_prep.py
 │   ├── appendix0b_geolife_eda.py
 │   ├── appendix1_geolife_binary.py
@@ -83,6 +84,7 @@ uv run python main.py --phase 3
 uv run python main.py --phase 4
 uv run python main.py --phase 5
 uv run python main.py --phase 6
+uv run python main.py --phase 7
 
 # Run the Geolife Appendix (App. 0-bis .. App. 5 using data/geolife_processed.npz;
 # if raw data is present in data/raw/, App. 0 regenerates the master pool first)
@@ -109,6 +111,7 @@ uv run python experiments/appendix0_geolife_prep.py --raw-dir "data/raw/Geolife 
 - **Phase 4 (`phase4_knn_toy2d.py`):** Sparse symmetrized $k$-NN graphs (`average` vs `union`) vs dense RBF on 2D manifolds.
 - **Phase 5 (`phase5_multiclass_mnist.py`):** 10-class MNIST classification (`Balanced` vs `Imbalanced`), row-wise harmonic probability conservation, and per-class recall analysis.
 - **Phase 6 (`phase6_local_averaging.py`):** Comparison of Harmonic Diffusion (`Thresh` & `CMN`) against classical local averaging baselines (**Nadaraya–Watson** `Thresh`/`CMN`, **1-NN**, and **5-NN** uniform/distance) across Toy 2D, `MNIST_bin`, and `MNIST_10`.
+- **Phase 7 (`phase7_mnist_multiclass_sigma.py`):** 10-class MNIST 784D anisotropic Adjoint $\sigma$-optimization, learned 28×28 $\sigma_d$ relevance map, and ZGL Fig. 1-style digit graph on the 2 smallest-$\sigma_d$ pixels.
 - **Geolife Appendix (`appendix0` – `appendix5`):** End-to-end replication on real Beijing GPS trajectories (`walk`, `bike`, `bus`, `car/taxi`) with physical kinematic features $[x_m, y_m, v, a, \Delta\theta, z]$, anti-leakage EDA, *trajectory-disjoint* splits, and ARD interpretation of learned scales.
 - **Appendix 6 — Nested Cross-Validation (`appendix6_geolife_cv.py`, `--phase cv`):** Leakage-free nested CV with trajectory/user-disjoint folds, inner grid search over $(\sigma, k, \text{decision rule})$, oracle selection-bias gap, and `1-NN` baseline.
 - **Appendix 7 — Overfitting Study (`appendix7_geolife_overfitting.py`, `--phase overfit`):** Effective capacity via the influence matrix, normalized Dirichlet energy, calibration/ECE, seed-draw stability, label-noise sensitivity, and prevention strategies (1-SE rule, held-out seed-trajectory $\sigma$, PageRank regularization).
