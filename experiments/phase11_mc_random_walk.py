@@ -221,7 +221,7 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     y_U = y[U_idx]
 
     with open(metrics_dir / "phase11_mc_random_walk.csv", newline="", encoding="utf-8") as f:
-        rows = [r for r in csv.DictReader(f) if int(r["S"]) <= 512]
+        rows = [r for r in csv.DictReader(f) if int(r["S"]) <= 256]
 
     Ss = np.array([int(r["S"]) for r in rows], dtype=float)
     rmse_m = np.array([float(r["rmse_mean"]) for r in rows])
@@ -244,8 +244,10 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     ax.fill_between(Ss, rmse_p10, rmse_p90, color="#be185d", alpha=0.14, label="10th–90th pct")
     ax.set_xscale("log", base=2)
     ax.set_yscale("log")
-    ax.set_xticks([1, 4, 16, 64, 256, 512])
-    ax.set_xticklabels(["1", "4", "16", "64", "256", "512"])
+    s_ticks = [1, 2, 4, 8, 16, 32, 64, 128, 256]
+    s_labels = [str(v) for v in s_ticks]
+    ax.set_xticks(s_ticks)
+    ax.set_xticklabels(s_labels)
     ax.set_xlabel(r"Walks per node $S$ ($\log_2$ scale)")
     ax.set_ylabel(r"RMSE $\|\hat{f}_S - f^*\|_2 / \sqrt{u}$")
     ax.set_title("Error of Random-Walk Estimate", fontweight="bold")
@@ -260,8 +262,8 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     ax.fill_between(Ss, acc_p10, acc_p90, color="#be185d", alpha=0.14, label="10th–90th pct")
     ax.axhline(acc_ex, color="#1e3a8a", ls="--", lw=1.5, label=f"Exact harmonic ({acc_ex:.1f}%)")
     ax.set_xscale("log", base=2)
-    ax.set_xticks([1, 4, 16, 64, 256, 512])
-    ax.set_xticklabels(["1", "4", "16", "64", "256", "512"])
+    ax.set_xticks(s_ticks)
+    ax.set_xticklabels(s_labels)
     ax.set_ylim(55, 102)
     ax.set_xlabel(r"Walks per node $S$ ($\log_2$ scale)")
     ax.set_ylabel(r"Accuracy on $U$ (%)")
@@ -273,7 +275,7 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
 
     # Panel 3: Scatter f_hat vs f_exact with convex hull envelopes
     ax = axes[2]
-    scatter_styles = [(8, "#38bdf8", 13, 0.55), (64, "#f59e0b", 15, 0.70), (512, "#be185d", 14, 0.88)]
+    scatter_styles = [(8, "#38bdf8", 13, 0.55), (64, "#f59e0b", 15, 0.70), (256, "#be185d", 14, 0.88)]
     scatter_runs: list[tuple[int, str, int, float, np.ndarray]] = []
     for s_val, col, sz, alp in scatter_styles:
         f_hat = _run_mc_walks(lib, ctx, s_val, seed=777 + s_val)
@@ -285,9 +287,9 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
             if len(pts2d) >= 3:
                 hull = ConvexHull(pts2d)
                 verts = pts2d[hull.vertices]
-                target_ax.fill(verts[:, 0], verts[:, 1], color=col, alpha=0.13, zorder=1)
+                target_ax.fill(verts[:, 0], verts[:, 1], color=col, alpha=0.05, zorder=1)
                 poly = np.vstack([verts, verts[0]])
-                target_ax.plot(poly[:, 0], poly[:, 1], color=col, lw=1.0, alpha=0.55, zorder=2)
+                target_ax.plot(poly[:, 0], poly[:, 1], color=col, lw=0.8, alpha=0.22, zorder=2)
             target_ax.scatter(f_exact, f_hat, s=sz, color=col, alpha=alp, edgecolors="none", label=f"$S={s_val}$", zorder=3)
         target_ax.plot([0, 1], [0, 1], "--", color="#334155", lw=1.2, zorder=4)
 
@@ -318,8 +320,8 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
     ax.fill_between(Ss, acc_p10, acc_p90, color="#be185d", alpha=0.14, label="10th–90th pct")
     ax.axhline(acc_ex, color="#1e3a8a", ls="--", lw=1.4, label=f"Exact harmonic ({acc_ex:.1f}%)")
     ax.set_xscale("log", base=2)
-    ax.set_xticks([1, 4, 16, 64, 256, 512])
-    ax.set_xticklabels(["1", "4", "16", "64", "256", "512"])
+    ax.set_xticks(s_ticks)
+    ax.set_xticklabels(s_labels, fontsize=8.0)
     ax.set_ylim(55, 102)
     ax.set_xlabel(r"Walks per node $S$ ($\log_2$ scale)", fontsize=9.0)
     ax.set_ylabel(r"Accuracy on $U$ (%)", fontsize=9.0)
@@ -431,10 +433,8 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
         ax.scatter(X[L1, 0], X[L1, 1], s=220, marker="*", color=RED, edgecolors="white", linewidths=0.8, zorder=5)
 
         # Draw walks 0..k_show-1: uniform gray in frames 1..3;
-        # full-path gradient from very light blue/red (start) to vivid blue/red (endpoint) in final frame.
-        light_blue = np.array([0xDB, 0xEA, 0xFE], dtype=float) / 255.0
+        # fixed blue/red with opacity interpolating 0.20 -> 0.90 along full path in final frame.
         vivid_blue = np.array([0x1D, 0x4E, 0xD8], dtype=float) / 255.0
-        light_red = np.array([0xFE, 0xE2, 0xE2], dtype=float) / 255.0
         vivid_red = np.array([0xDC, 0x26, 0x26], dtype=float) / 255.0
         for w in range(k_show):
             plen = int(lengths[w])
@@ -443,11 +443,10 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
                 continue
             segs = np.stack([pts[:-1], pts[1:]], axis=1)
             if is_final:
-                start_rgb = light_red if hit_labels[w] == 1 else light_blue
-                end_rgb = vivid_red if hit_labels[w] == 1 else vivid_blue
-                t = np.linspace(0.0, 1.0, len(segs))[:, None]
-                rgb = (1.0 - t) * start_rgb + t * end_rgb
-                alpha = 0.45 + 0.45 * t[:, 0]
+                base_rgb = vivid_red if hit_labels[w] == 1 else vivid_blue
+                t = np.linspace(0.0, 1.0, len(segs))
+                rgb = np.broadcast_to(base_rgb, (len(segs), 3))
+                alpha = 0.20 + 0.70 * t
                 rgba = np.column_stack([rgb, alpha])
                 lc = LineCollection(segs, colors=rgba, linewidths=1.15, zorder=2)
             else:
