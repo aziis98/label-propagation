@@ -158,7 +158,6 @@ def _plot_phase8_curves(metrics_dir: Path, figures_dir: Path) -> None:
     panels = [
         ("Harmonic + 1D Isotropic $\\sigma$-opt", "iso_acc_mean", "iso_acc_std"),
         ("Harmonic + 784D Anisotropic $\\sigma_d$-opt", "aniso_acc_mean", "aniso_acc_std"),
-        ("Supervised 1-NN Baseline", "knn1_acc_mean", "knn1_acc_std"),
     ]
     u_vals = sorted({int(r["u"]) for r in rows})
     shades = plt.get_cmap("Blues")(np.linspace(0.32, 0.95, len(u_vals)))
@@ -168,7 +167,7 @@ def _plot_phase8_curves(metrics_dir: Path, figures_dir: Path) -> None:
         for i, u_v in enumerate(u_vals)
     ]
 
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.7), sharey=True, constrained_layout=True)
+    fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.4), sharey=True, constrained_layout=True)
     for idx, (title, m_key, s_key) in enumerate(panels):
         ax = axes[idx]
         for u_val, fmt, col in u_styles:
