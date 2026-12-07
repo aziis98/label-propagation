@@ -426,7 +426,9 @@ class HarmonicSolver:
 
         n = W.shape[0]
         u = len(U_idx)
-        f_l_vec = np.asarray(f_l, dtype=np.float64).ravel()
+        f_l_in = np.asarray(f_l, dtype=np.float64)
+        is_1d = f_l_in.ndim == 1
+        f_l_arr = f_l_in if is_1d else f_l_in
 
         d = np.sum(W, axis=1)
         deg_min = float(np.min(d))
@@ -441,7 +443,8 @@ class HarmonicSolver:
             np.divide(W, d[:, None], out=P)
 
         if u == 0:
-            return np.empty((0,), dtype=np.float64), None, W, d, P, deg_min
+            empty_shape = (0,) if is_1d else (0, f_l_arr.shape[1])
+            return np.empty(empty_shape, dtype=np.float64), None, W, d, P, deg_min
 
         lu_piv: Any = None
 
@@ -450,7 +453,7 @@ class HarmonicSolver:
             if deg_min > 0.0:
                 Delta_UU = -W[np.ix_(U_idx, U_idx)]
                 Delta_UU.flat[:: u + 1] += d[U_idx]
-                RHS = W[np.ix_(U_idx, L_idx)] @ f_l_vec
+                RHS = W[np.ix_(U_idx, L_idx)] @ f_l_arr
                 try:
                     c, lower = scipy.linalg.cho_factor(Delta_UU, lower=True, check_finite=False)
                     f_u = scipy.linalg.cho_solve((c, lower), RHS, check_finite=False)
@@ -460,7 +463,7 @@ class HarmonicSolver:
             if not solved:
                 A = -P[np.ix_(U_idx, U_idx)]
                 A.flat[:: u + 1] += 1.0
-                b = P[np.ix_(U_idx, L_idx)] @ f_l_vec
+                b = P[np.ix_(U_idx, L_idx)] @ f_l_arr
                 try:
                     lu_piv = scipy.linalg.lu_factor(A, check_finite=False)
                     f_u = scipy.linalg.lu_solve(lu_piv, b, check_finite=False)
@@ -469,7 +472,11 @@ class HarmonicSolver:
                     try:
                         f_u = np.linalg.pinv(A) @ b
                     except Exception:
-                        f_u = np.full(u, 0.5, dtype=np.float64)
+                        if is_1d:
+                            f_u = np.full(u, 0.5, dtype=np.float64)
+                        else:
+                            n_c = f_l_arr.shape[1]
+                            f_u = np.full((u, n_c), 1.0 / n_c, dtype=np.float64)
         else:
             one_minus_eps = 1.0 - float(eps)
             eps_over_n = float(eps) / float(n)
@@ -478,7 +485,8 @@ class HarmonicSolver:
             A -= eps_over_n
             A.flat[:: u + 1] += 1.0
 
-            b = one_minus_eps * (P[np.ix_(U_idx, L_idx)] @ f_l_vec) + eps_over_n * float(np.sum(f_l_vec))
+            col_sum = float(np.sum(f_l_arr)) if is_1d else np.sum(f_l_arr, axis=0, keepdims=True)
+            b = one_minus_eps * (P[np.ix_(U_idx, L_idx)] @ f_l_arr) + eps_over_n * col_sum
             lu_piv = scipy.linalg.lu_factor(A, check_finite=False)
             f_u = scipy.linalg.lu_solve(lu_piv, b, check_finite=False)
 
@@ -532,6 +540,74 @@ class HarmonicSolver:
         term1 = inv_u * log_ratio * (A * B) / (denom_safe ** 2)
         term2 = (float(u) / (S_clamped * (float(u) - S_clamped))) * float(np.sum(c))
         return term1 - term2
+
+    @staticmethod
+    def cmn_probabilities(F_U: np.ndarray, priors: np.ndarray) -> np.ndarray:
+        """Compute C-class CMN calibrated probabilities F_tilde of shape (u, C)."""
+        F_arr = np.asarray(F_U, dtype=np.float64)
+        q = np.asarray(priors, dtype=np.float64)
+        S = np.maximum(np.sum(F_arr, axis=0), 1e-12)
+        Z = F_arr * (q / S)[None, :]
+        row_sum = np.maximum(np.sum(Z, axis=1, keepdims=True), 1e-12)
+        return np.clip(Z / row_sum, 0.0, 1.0)
+
+    @staticmethod
+    def compute_shannon_entropy(P_prob: np.ndarray) -> float:
+        """Compute average C-class Shannon entropy (natural log, ZGL 2003)."""
+        P_arr = np.asarray(P_prob, dtype=np.float64)
+        if P_arr.size == 0:
+            return 0.0
+        P_clip = np.clip(P_arr, 1e-15, 1.0)
+        ent = -np.sum(P_clip * np.log(P_clip), axis=1)
+        return float(np.mean(ent))
+
+    @staticmethod
+    def grad_entropy_wrt_fu_cmn_multiclass(F_U: np.ndarray, priors: np.ndarray) -> np.ndarray:
+        """Exact gradient G = dH(F_tilde)/dF_U in R^{u x C} for multiclass CMN entropy."""
+        F_arr = np.asarray(F_U, dtype=np.float64)
+        u, _ = F_arr.shape
+        if u == 0:
+            return np.empty_like(F_arr)
+        q = np.asarray(priors, dtype=np.float64)
+        S = np.maximum(np.sum(F_arr, axis=0), 1e-12)
+        alpha = q / S
+        Z = F_arr * alpha[None, :]
+        D = np.maximum(np.sum(Z, axis=1, keepdims=True), 1e-12)
+        F_tilde = np.clip(Z / D, 1e-15, 1.0)
+
+        dH_dFt = -(np.log(F_tilde) + 1.0) / float(u)
+        dot_row = np.sum(F_tilde * dH_dFt, axis=1, keepdims=True)
+        dH_dZ = (dH_dFt - dot_row) / D
+        dH_dF_direct = dH_dZ * alpha[None, :]
+        dH_dF_mass = -(np.sum(Z * dH_dZ, axis=0) / S)[None, :]
+        return dH_dF_direct + dH_dF_mass
+
+    @staticmethod
+    def _parse_labeled(
+        y_labeled: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Parse labeled/unlabeled indices, one-hot F_L (l, C), Laplace priors (C,), and classes."""
+        y_arr = np.asarray(y_labeled)
+        if np.issubdtype(y_arr.dtype, np.floating):
+            is_unlabeled = np.isnan(y_arr) | (y_arr == -1)
+        else:
+            is_unlabeled = (y_arr == -1)
+        L_idx = np.flatnonzero(~is_unlabeled)
+        U_idx = np.flatnonzero(is_unlabeled)
+        if len(L_idx) == 0:
+            raise ValueError("y_labeled must contain at least one labeled point.")
+        if len(U_idx) == 0:
+            raise ValueError("y_labeled must contain at least one unlabeled point.")
+        y_L = y_arr[L_idx]
+        classes = np.unique(y_L)
+        n_classes = len(classes)
+        if n_classes < 2:
+            raise ValueError(f"Expected at least 2 labeled classes, got {n_classes}: {classes}.")
+        F_L = np.zeros((len(L_idx), n_classes), dtype=np.float64)
+        for c_idx, c_val in enumerate(classes):
+            F_L[y_L == c_val, c_idx] = 1.0
+        priors = (np.sum(F_L, axis=0) + 1.0) / (float(len(L_idx)) + float(n_classes))
+        return L_idx, U_idx, F_L, priors, classes
 
     @staticmethod
     def _parse_binary_labeled(
@@ -694,18 +770,29 @@ class HarmonicSolver:
         partial derivatives simultaneously via vectorized matrix contractions.
         """
         n, m = X.shape
-        L_idx, U_idx, f_l, q, classes = self._parse_binary_labeled(y_labeled)
+        L_idx, U_idx, F_L, priors, classes = self._parse_labeled(y_labeled)
         u = len(U_idx)
+        is_binary = len(classes) == 2
 
         sigma_vec = self._parse_sigma_vec(sigma, m=m, anisotropic=anisotropic)
         W = self.build_weight_matrix(X, sigma=sigma_vec, k_neighbors=None)
-        f_u, lu_piv, W, d, P, deg_min = self.solve_pagerank_harmonic(
-            W, L_idx, U_idx, f_l, eps=eps
-        )
 
-        f_tilde = self.cmn_probabilities_binary(f_u, q)
-        entropy_val = self.compute_binary_entropy(f_tilde)
-        g = self.grad_entropy_wrt_fu_cmn(f_u, q)
+        if is_binary:
+            f_l = F_L[:, 1]
+            q = float(priors[1])
+            f_u, lu_piv, W, d, P, deg_min = self.solve_pagerank_harmonic(
+                W, L_idx, U_idx, f_l, eps=eps
+            )
+            f_tilde = self.cmn_probabilities_binary(f_u, q)
+            entropy_val = self.compute_binary_entropy(f_tilde)
+            g = self.grad_entropy_wrt_fu_cmn(f_u, q)
+        else:
+            f_u, lu_piv, W, d, P, deg_min = self.solve_pagerank_harmonic(
+                W, L_idx, U_idx, F_L, eps=eps
+            )
+            f_tilde = self.cmn_probabilities(f_u, priors)
+            entropy_val = self.compute_shannon_entropy(f_tilde)
+            g = self.grad_entropy_wrt_fu_cmn_multiclass(f_u, priors)
 
         if lu_piv is None:
             A_sys = P[np.ix_(U_idx, U_idx)]
@@ -716,17 +803,24 @@ class HarmonicSolver:
 
         lam = scipy.linalg.lu_solve(lu_piv, g, trans=1, check_finite=False)
 
-        f_full = np.empty(n, dtype=np.float64)
-        f_full[L_idx] = f_l
-        f_full[U_idx] = f_u
-        f_bar_U = P[U_idx] @ f_full
-
         d_U = d[U_idx]
         inv_d_U = np.where(d_U > 0.0, 1.0 / np.maximum(d_U, 1e-300), 0.0)
-        # M_ij = (1 - eps) * (lambda_i / d_i) * W_U,:[i, j] * (f_j - f_bar_U[i])
-        M = W[U_idx]
-        M *= (f_full[None, :] - f_bar_U[:, None])
-        M *= ((1.0 - float(eps)) * lam * inv_d_U)[:, None]
+        if is_binary:
+            f_full = np.empty(n, dtype=np.float64)
+            f_full[L_idx] = F_L[:, 1]
+            f_full[U_idx] = f_u
+            f_bar_U = P[U_idx] @ f_full
+            M = W[U_idx].copy()
+            M *= (f_full[None, :] - f_bar_U[:, None])
+            M *= ((1.0 - float(eps)) * lam * inv_d_U)[:, None]
+        else:
+            F_full = np.empty((n, len(classes)), dtype=np.float64)
+            F_full[L_idx] = F_L
+            F_full[U_idx] = f_u
+            F_bar_U = P[U_idx] @ F_full
+            M = W[U_idx].copy()
+            M *= (lam @ F_full.T - np.sum(lam * F_bar_U, axis=1)[:, None])
+            M *= ((1.0 - float(eps)) * inv_d_U)[:, None]
 
         X_U = X[U_idx]
         row_sum = M.sum(axis=1)
@@ -894,8 +988,10 @@ class HarmonicSolver:
             raise ValueError(f"Unknown method='{method}'. Choose 'direct' or 'adjoint'.")
 
         _, m = X.shape
-        L_idx, U_idx, _, _, classes = self._parse_binary_labeled(y_labeled)
-        y_U_bin = (y_true[U_idx] == classes[1]).astype(int) if y_true is not None else None
+        L_idx, U_idx, _, _, classes = self._parse_labeled(y_labeled)
+        is_binary = len(classes) == 2
+        y_U_true = y_true[U_idx] if y_true is not None else None
+        y_U_bin = (y_U_true == classes[1]).astype(int) if (y_U_true is not None and is_binary) else None
 
         if anisotropic:
             if np.isscalar(sigma_init):
@@ -959,15 +1055,23 @@ class HarmonicSolver:
                 "deg_min": float(info["deg_min"]),
                 "elapsed_sec": float(elapsed),
             }
-            if y_U_bin is not None:
+            if y_U_true is not None:
                 f_tilde = info["f_tilde"]
-                y_pred_bin = (f_tilde >= 0.5).astype(int)
-                f_tilde_clip = np.clip(f_tilde, 1e-15, 1.0 - 1e-15)
-                entry["acc_cmn"] = float(accuracy_score(y_U_bin, y_pred_bin))
-                entry["macro_f1"] = float(f1_score(y_U_bin, y_pred_bin, average="macro", zero_division=0))
-                entry["roc_auc"] = float(roc_auc_score(y_U_bin, f_tilde))
-                entry["log_loss"] = float(log_loss(y_U_bin, f_tilde_clip, labels=[0, 1]))
-                entry["brier_score"] = float(brier_score_loss(y_U_bin, f_tilde))
+                if is_binary:
+                    assert y_U_bin is not None
+                    y_pred_bin = (f_tilde >= 0.5).astype(int)
+                    f_tilde_clip = np.clip(f_tilde, 1e-15, 1.0 - 1e-15)
+                    entry["acc_cmn"] = float(accuracy_score(y_U_bin, y_pred_bin))
+                    entry["macro_f1"] = float(f1_score(y_U_bin, y_pred_bin, average="macro", zero_division=0))
+                    entry["roc_auc"] = float(roc_auc_score(y_U_bin, f_tilde))
+                    entry["log_loss"] = float(log_loss(y_U_bin, f_tilde_clip, labels=[0, 1]))
+                    entry["brier_score"] = float(brier_score_loss(y_U_bin, f_tilde))
+                else:
+                    y_pred_mc = classes[np.argmax(f_tilde, axis=1)]
+                    f_tilde_clip = np.clip(f_tilde, 1e-15, 1.0)
+                    entry["acc_cmn"] = float(accuracy_score(y_U_true, y_pred_mc))
+                    entry["macro_f1"] = float(f1_score(y_U_true, y_pred_mc, average="macro", zero_division=0))
+                    entry["log_loss"] = float(log_loss(y_U_true, f_tilde_clip, labels=classes))
             return entry
 
         t_start = time.perf_counter()
