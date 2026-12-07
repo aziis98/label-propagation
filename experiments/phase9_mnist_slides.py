@@ -25,6 +25,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.metrics import accuracy_score
+from sklearn.model_selection import StratifiedKFold
 from tqdm import tqdm
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -47,7 +48,8 @@ SPECS: list[dict[str, Any]] = [
         "key": "binary",
         "title": 'MNIST Binary ("1" vs "2", Balanced, $n=2048$)',
         "n": 2048,
-        "factor": 0.15,
+        "factor": 0.50,
+        "cv_c_grid": [0.10, 0.15, 0.20, 0.30, 0.50, 0.70, 1.00],
         "l_grid": [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024],
         "lr_scale": 1.0,
         "max_iter": 15,
@@ -57,6 +59,7 @@ SPECS: list[dict[str, Any]] = [
         "title": "MNIST 10-Class (Balanced, $n=2048$)",
         "n": 2048,
         "factor": 0.20,
+        "cv_c_grid": [0.15, 0.20, 0.25, 0.30, 0.40, 0.50],
         "l_grid": [16, 32, 64, 128, 256, 512, 1024],
         "lr_scale": 0.35,
         "max_iter": 15,
@@ -65,7 +68,7 @@ SPECS: list[dict[str, Any]] = [
 
 METHODS: list[tuple[str, str, str, float]] = [
     ("Harmonic CMN (σ-opt)", "D-", "#1e3a8a", 2.2),
-    ("Harmonic CMN (fixed σ)", "o--", "#3b82f6", 1.9),
+    ("Harmonic CMN (CV σ)", "o--", "#3b82f6", 1.9),
     ("Nadaraya-Watson (LOOCV σ)", "s-.", "#d97706", 1.7),
     ("1-NN", "^:", "#c0392b", 1.8),
     ("5-NN", "v:", "#2a9d8f", 1.6),
@@ -100,7 +103,10 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
 
         print(f"\n--- {spec['title']} | d_med={d_med:.4f}, sigma_fix={sigma_fix:.4f} ---")
         solver = HarmonicSolver(sigma=sigma_fix, epsilon_reg=1e-10)
-        W_fix = solver.build_weight_matrix(X)
+        cv_solvers: dict[float, tuple[HarmonicSolver, np.ndarray]] = {}
+        for c_val in spec["cv_c_grid"]:
+            s_cv = HarmonicSolver(sigma=c_val * d_med, epsilon_reg=1e-10)
+            cv_solvers[c_val] = (s_cv, s_cv.build_weight_matrix(X))
         nw_sigma_grid = NW_C_GRID * d_med
         knn1 = KNNLocalAverageClassifier(k=1, weights="uniform")
         knn5 = KNNLocalAverageClassifier(k=5, weights="uniform")
@@ -119,13 +125,39 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
                 y_labeled = np.full(n, -1, dtype=int)
                 y_labeled[L_idx] = y_L
 
-                # 1) Harmonic CMN (fixed sigma)
+                # 1) Harmonic CMN (per-l k-fold CV sigma on L, fallback to sigma_fix if min class count < 2)
                 F_L = np.zeros((l_val, n_classes), dtype=np.float64)
                 for c_i, c_v in enumerate(classes):
                     F_L[y_L == c_v, c_i] = 1.0
-                F_U_fix = solver.solve_harmonic(W_fix, L_idx, U_idx, F_L)
-                pred_fix = solver.predict_cmn(F_U_fix, y_L, classes=classes)
-                accs["Harmonic CMN (fixed σ)"].append(float(accuracy_score(y_U, pred_fix)))
+                min_cls_cnt = int(np.min([np.sum(y_L == c_v) for c_v in classes]))
+                if min_cls_cnt >= 2:
+                    n_folds = min(5, min_cls_cnt)
+                    skf = StratifiedKFold(n_splits=n_folds, shuffle=True, random_state=s)
+                    best_c, best_cv = spec["factor"], -1.0
+                    for c_val, (s_cv, W_cv) in cv_solvers.items():
+                        try:
+                            fold_accs = []
+                            for tr, va in skf.split(L_idx, y_L):
+                                L_tr, L_va = L_idx[tr], L_idx[va]
+                                U_cv = np.concatenate([U_idx, L_va])
+                                F_Ltr = np.zeros((len(L_tr), n_classes), dtype=np.float64)
+                                for c_i, c_v in enumerate(classes):
+                                    F_Ltr[y[L_tr] == c_v, c_i] = 1.0
+                                F_Ucv = s_cv.solve_harmonic(W_cv, L_tr, U_cv, F_Ltr)
+                                pred_va = s_cv.predict_cmn(F_Ucv, y[L_tr], classes=classes)[-len(L_va):]
+                                fold_accs.append(float(accuracy_score(y[L_va], pred_va)))
+                            mean_cv = float(np.mean(fold_accs))
+                            if mean_cv > best_cv:
+                                best_cv = mean_cv
+                                best_c = c_val
+                        except np.linalg.LinAlgError:
+                            continue
+                else:
+                    best_c = spec["factor"]
+                s_best, W_best = cv_solvers[best_c]
+                F_U_cv = s_best.solve_harmonic(W_best, L_idx, U_idx, F_L)
+                pred_cv = s_best.predict_cmn(F_U_cv, y_L, classes=classes)
+                accs["Harmonic CMN (CV σ)"].append(float(accuracy_score(y_U, pred_cv)))
 
                 # 2) Harmonic CMN (1D isotropic sigma-opt)
                 opt = solver.optimize_sigma_entropy(
@@ -172,7 +204,7 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
 
             print(
                 f"  l={l_val:3d} | Opt: {np.mean(accs['Harmonic CMN (σ-opt)'])*100:5.1f}% "
-                f"| Fix: {np.mean(accs['Harmonic CMN (fixed σ)'])*100:5.1f}% "
+                f"| CV: {np.mean(accs['Harmonic CMN (CV σ)'])*100:5.1f}% "
                 f"| NW(LOO): {np.mean(accs['Nadaraya-Watson (LOOCV σ)'])*100:5.1f}% "
                 f"| 1-NN: {np.mean(accs['1-NN'])*100:5.1f}% "
                 f"| 5-NN: {np.mean(accs['5-NN'])*100:5.1f}%"
