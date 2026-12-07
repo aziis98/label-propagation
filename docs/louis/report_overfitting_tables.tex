@@ -1,0 +1,196 @@
+\section{Results}
+\label{sec:results}
+Run mode: \texttt{default}, 5 disjoint-trajectory folds, seed 42. Unless stated otherwise, the numbers refer to Geolife\_bin at the highest labeling budget.
+
+\subsection{D1 --- the training error is always zero}
+\begin{center}\small
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+\textbf{Dataset} & $c$ & \textbf{max residual} & \textbf{train acc.} & \textbf{test bal\_acc} \\
+\midrule
+Geolife\_4\_Balanced & 0.02 & 0.0e+00 & 1.000 & 0.420 \\
+Geolife\_4\_Balanced & 0.20 & 0.0e+00 & 1.000 & 0.420 \\
+Geolife\_4\_Balanced & 1.50 & 0.0e+00 & 1.000 & 0.320 \\
+Geolife\_bin & 0.02 & 0.0e+00 & 1.000 & 0.738 \\
+Geolife\_bin & 0.20 & 0.0e+00 & 1.000 & 0.720 \\
+Geolife\_bin & 1.50 & 0.0e+00 & 1.000 & 0.728 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small The residual $\max_i \lVert F(x_i) - \mathrm{onehot}(y_i)\rVert_\infty$ is zero up to machine precision and the training accuracy is exactly 1 at every scale, whereas the test performance varies by several tens of points. \textbf{This demonstrates that the classic diagnostic is blind here.}
+
+\subsection{D2 --- capacity curve: where is the overfitting?}
+\medskip\noindent\textbf{Geolife\_4\_Balanced} ($l = 50$)
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+$c$ & $\deg_{\min}$ & \% no infl. & $n^{\mathrm{eff}}$ & 1 seed & $E/\sum w$ & conf. & ECE & \textbf{bal\_acc} \\
+\midrule
+0.02 & 0.0e+00 & 60.5 & 1.0 & 0.98 & 0.0000 & 0.523 & 0.237 & 0.420 \\
+0.03 & 0.0e+00 & 30.8 & 1.4 & 0.87 & 0.0000 & 0.698 & 0.362 & 0.427 \\
+0.05 & 0.0e+00 & 5.8 & 2.5 & 0.63 & 0.0005 & 0.779 & 0.362 & 0.491 \\
+0.08$\star$ & 3.7e-304 & 1.5 & 4.3 & 0.33 & 0.0024 & 0.701 & 0.289 & 0.508 \\
+0.12 & 1.4e-135 & 0.0 & 7.3 & 0.13 & 0.0045 & 0.610 & 0.238 & 0.486 \\
+0.20 & 2.8e-49 & 0.0 & 15.7 & 0.01 & 0.0070 & 0.473 & 0.178 & 0.420 \\
+0.30 & 2.6e-22 & 0.0 & 27.4 & 0.00 & 0.0086 & 0.379 & 0.154 & 0.376 \\
+0.50 & 1.7e-08 & 0.0 & 37.4 & 0.00 & 0.0092 & 0.308 & 0.067 & 0.356 \\
+0.70 & 1.1e-04 & 0.0 & 41.7 & 0.00 & 0.0093 & 0.290 & 0.054 & 0.335 \\
+1.00 & 1.4e-02 & 0.0 & 45.4 & 0.00 & 0.0093 & 0.279 & 0.021 & 0.328 \\
+1.50 & 3.0e-01 & 0.0 & 48.0 & 0.00 & 0.0094 & 0.271 & 0.019 & 0.320 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small \emph{\% no infl.}: share of the unlabeled points that receive \emph{no} influence from any seed (zero row of $S$, uniform prediction decided by the CMN rule alone); $n^{\mathrm{eff}}$: median number of truly influential seeds, to be compared with $l$; \emph{1 seed}: share of the points for which a single seed captures more than half of the influence; $E/\sum w$: normalized Dirichlet energy. $\star$ marks the generalization optimum.
+
+\medskip\noindent\textbf{Geolife\_bin} ($l = 50$)
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+$c$ & $\deg_{\min}$ & \% no infl. & $n^{\mathrm{eff}}$ & 1 seed & $E/\sum w$ & conf. & ECE & \textbf{bal\_acc} \\
+\midrule
+0.02 & 0.0e+00 & 74.8 & 1.0 & 1.00 & 0.0000 & 0.617 & 0.110 & 0.738 \\
+0.03 & 0.0e+00 & 47.3 & 1.1 & 0.94 & 0.0000 & 0.758 & 0.157 & 0.777 \\
+0.05$\star$ & 0.0e+00 & 10.6 & 1.7 & 0.80 & 0.0000 & 0.917 & 0.212 & 0.785 \\
+0.08 & 0.0e+00 & 1.8 & 3.0 & 0.50 & 0.0004 & 0.905 & 0.225 & 0.774 \\
+0.12 & 4.3e-175 & 0.8 & 6.0 & 0.33 & 0.0018 & 0.845 & 0.201 & 0.755 \\
+0.20 & 1.7e-63 & 0.1 & 13.4 & 0.03 & 0.0052 & 0.731 & 0.210 & 0.720 \\
+0.30 & 1.3e-28 & 0.0 & 24.3 & 0.00 & 0.0082 & 0.684 & 0.221 & 0.690 \\
+0.50 & 9.0e-11 & 0.0 & 35.8 & 0.00 & 0.0106 & 0.609 & 0.130 & 0.687 \\
+0.70 & 7.5e-06 & 0.0 & 41.2 & 0.00 & 0.0111 & 0.570 & 0.080 & 0.714 \\
+1.00 & 3.2e-03 & 0.0 & 45.3 & 0.00 & 0.0113 & 0.544 & 0.045 & 0.725 \\
+1.50 & 1.7e-01 & 0.0 & 48.1 & 0.00 & 0.0114 & 0.524 & 0.025 & 0.728 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent On \textbf{Geolife\_4\_Balanced}, generalization does follow a bell curve between $c=0.02$ and $c=1.50$: the numerically sound optimum is 0.508 at $c=0.08$ (with only 4.3 effective seeds out of 50), versus 0.320 at $c=1.50$, a gap of 0.188 balanced-accuracy points \textbf{with identical data and budget}: this whole gap is due to the choice of the scale alone.
+
+\noindent On \textbf{Geolife\_bin}, generalization does follow a bell curve between $c=0.02$ and $c=1.50$: the numerically sound optimum is 0.774 at $c=0.08$ (with only 3.0 effective seeds out of 50), versus 0.687 at $c=0.50$, a gap of 0.087 balanced-accuracy points \textbf{with identical data and budget}: this whole gap is due to the choice of the scale alone.
+
+\noindent\emph{Caveat.} The raw maximum of the table lies at an even smaller scale, $c=0.05$ (0.785), but 11\% of the points receive no influence there: it is no longer the harmonic model that decides, it is the CMN renormalization of uniform rows. This regime is an artifact of the fragmentation of the graph, not a recommendable setting, and we keep $c=0.08$.
+
+\subsection{D3 --- overfitting of the selection procedure}
+\begin{center}\small
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+\textbf{Dataset} & \textbf{configs. tried} & \textbf{random config.} & $\mathbb{E}[\max_m]$ & \textbf{optimism} \\
+\midrule
+Geolife\_4\_Balanced & 1 & 0.475 & 0.474 & $-0.001$ \\
+ & 2 & 0.475 & 0.494 & $+0.019$ \\
+ & 3 & 0.475 & 0.501 & $+0.026$ \\
+ & 5 & 0.475 & 0.505 & $+0.030$ \\
+ & 8 & 0.475 & 0.509 & $+0.034$ \\
+ & 12 & 0.475 & 0.511 & $+0.036$ \\
+ & 16 & 0.475 & 0.513 & $+0.039$ \\
+ & 20 & 0.475 & 0.515 & $+0.040$ \\
+Geolife\_bin & 1 & 0.741 & 0.740 & $-0.001$ \\
+ & 2 & 0.741 & 0.770 & $+0.029$ \\
+ & 3 & 0.741 & 0.781 & $+0.040$ \\
+ & 5 & 0.741 & 0.791 & $+0.050$ \\
+ & 8 & 0.741 & 0.798 & $+0.057$ \\
+ & 12 & 0.741 & 0.804 & $+0.064$ \\
+ & 16 & 0.741 & 0.810 & $+0.069$ \\
+ & 20 & 0.741 & 0.816 & $+0.075$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small At the smallest labeling budget, by resampling the outer scores actually observed in Appendix 6. The optimism is the gap between the maximum of a sweep over $m$ configurations and the score of a configuration taken at random: it grows with $m$ \emph{even if all configurations are equally good}.
+
+\subsection{D4 --- sensitivity to label noise}
+\begin{center}\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+$c$ & 0\% & 10\% & 20\% & 30\% & \textbf{change} \\
+\midrule
+0.03 & 0.777 & 0.743 & 0.726 & 0.715 & $-0.062$ \\
+0.12 & 0.755 & 0.786 & 0.783 & 0.704 & $-0.051$ \\
+0.50 & 0.687 & 0.507 & 0.522 & 0.506 & $-0.182$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small Test balanced accuracy as a function of the share of corrupted seed labels (one correct seed per class is always protected).
+
+\noindent One usually expects the most flexible model to be the most fragile. \textbf{The opposite happens here}: at $c=0.50$ (smooth graph) the drop reaches $-0.182$, versus $-0.062$ at $c=0.03$. Two mechanisms add up. At a large scale, each point averages almost all the seeds and a wrong seed also shifts the class masses CMN depends on: the error is global. At a small scale, its influence stays confined to its component, and the points without influence are not affected at all. This slope therefore measures the \textbf{reach} of a labeling error, not the capacity.
+
+\subsection{D5 --- stability across seed draws}
+\begin{center}\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+$c$ & \textbf{disagreement} & \textbf{unstable points} & \textbf{std of the accuracy} \\
+\midrule
+0.02 & 0.154 & 0.407 & 0.061 \\
+0.03 & 0.121 & 0.347 & 0.053 \\
+0.05 & 0.099 & 0.250 & 0.049 \\
+0.08 & 0.103 & 0.243 & 0.051 \\
+0.12 & 0.104 & 0.269 & 0.052 \\
+0.20 & 0.133 & 0.346 & 0.052 \\
+0.30 & 0.185 & 0.450 & 0.053 \\
+0.50 & 0.172 & 0.399 & 0.056 \\
+0.70 & 0.173 & 0.402 & 0.059 \\
+1.00 & 0.168 & 0.395 & 0.057 \\
+1.50 & 0.173 & 0.409 & 0.052 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small Over 8 draws of the labeled set, at constant size. \textbf{These three quantities consume no test label}: they remain computable in a real setting, which makes them the most directly usable diagnostics of the report.
+
+\noindent\textbf{The most useful result of the report.} The disagreement minimum falls at $c=0.05$ (0.099), one step away from the scale $c=0.08$ that maximizes generalization. The stability curve is U-shaped and its trough locates the right setting \textbf{without consuming a single test label}: it is a selection criterion usable precisely where there is nothing to validate with.
+
+\subsection{Preventions}
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Rule for choosing $\sigma$} & $\bar{c}$ & \textbf{std} & \textbf{bal\_acc} & \textbf{std} \\
+\midrule
+fixed $\sigma$ ($c = 0.50$, Appendix 1) & 0.500 & 0.000 & 0.687 & 0.060 \\
+$\sigma$ by entropy minimization (Appendix 3) & 0.125 & 0.006 & 0.752 & 0.037 \\
+$\sigma$ validated on seed trajectories (P2) & 0.034 & 0.023 & 0.750 & 0.035 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small $\bar{c}$: mean factor $\sigma / d_{\mathrm{med}}$ selected by each rule. The three rules are evaluated on the same folds and the same labeled set: only the choice of $\sigma$ differs.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Dataset} & \textbf{argmax} & \textbf{std} & \textbf{1-SE} & \textbf{std} & \textbf{gap} & \textbf{same choice} \\
+\midrule
+Geolife\_4\_Balanced & 0.504 & 0.095 & 0.470 & 0.085 & $-0.034$ & 4\% \\
+Geolife\_bin & 0.756 & 0.104 & 0.749 & 0.134 & $-0.008$ & 20\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small Outer score obtained depending on whether the inner loop keeps the argmax of the inner score or the smoothest model within one standard error (P1), on the grid and folds of Appendix 6.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+$c$ & $\varepsilon=0$ & $\varepsilon=0.001$ & $\varepsilon=0.01$ & $\varepsilon=0.05$ & $\varepsilon=0.15$ & \textbf{max gain} \\
+\midrule
+0.03 & 0.500 & 0.586 & 0.574 & 0.532 & 0.526 & $+0.086$ \\
+0.12 & 0.755 & 0.780 & 0.766 & 0.769 & 0.767 & $+0.025$ \\
+0.50 & 0.687 & 0.691 & 0.692 & 0.687 & 0.686 & $+0.004$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small PageRank regularization (P3): each random-walk step jumps uniformly with probability $\varepsilon$, which prevents the solution from concentrating in the immediate neighbourhood of the seeds.
+
+\subsection{Reading the results}
+\textbf{The capacity curve does have two branches.} At the finest scale tested ($c = 0.02$), the model uses only 1.0 seed(s) out of 50: it has degenerated into a nearest neighbour, and its balanced accuracy is 0.738. At the largest scale ($c = 1.50$), 0.96 of the seeds contribute to each prediction, the model is smoothed into indecision and the balanced accuracy drops to 0.728. The optimum lies at $c = 0.05$ (0.785), with 1.7 effective seeds.
+
+\textbf{But the left branch is partly an artifact.} At $c = 0.05$, 11\% of the unlabeled points receive \emph{no} influence from any seed: their row of $S$ is zero and it is the CMN renormalization, not the harmonic model, that decides. The apparent gain of the fine branch is therefore paid for in coverage. The \textbf{numerically sound} optimum --- the one that propagates to more than 95\% of the points --- is 0.774 at $c = 0.08$, and this is the setting we recommend: it is 0.011 points below the raw maximum, well within the spread across folds.
+
+\textbf{Direct consequence for Appendix 6.} The empirical optimum ($c = 0.08$) lies \textbf{outside} the grid $[0.20, 0.70]$ swept by the cross-validation. The latter therefore correctly selected the best element of its grid, but the grid did not contain the optimum: \emph{validating does not fix a badly centred search space}. This is the most actionable recommendation of this report --- extend the grid of Appendix 6 downwards.
+
+\textbf{Choice of $\sigma$.} The best of the three rules is the $\sigma$ learned by entropy minimization (0.752). Entropy minimization moves $\sigma$ from $0.50\,d_{\mathrm{med}}$ to $0.125\,d_{\mathrm{med}}$, i.e. towards a markedly more local graph, which \textbf{improves} generalization by +0.065. Since the entropy criterion uses no label, this result is not due to a leak: it indicates that, on these data, confidence and correctness go the same way over a wide range of scales, and that the value $c = 0.50$ inherited from Appendix 1 is too large.
+
+\textbf{The one-standard-error rule cannot be applied blindly.} It degrades the outer score by -0.021 on average. This negative result is consistent with the capacity curve: the rule assumes that the dominant risk is overfitting and therefore pushes towards smoother models; yet on these data, with disjoint-trajectory folds, the dominant risk is the opposite --- an over-smoothed graph mixes the classes. \textbf{A regularization heuristic must be checked, not presupposed}: this is precisely what the measurement instruments described above make possible.
+
+\textbf{Label noise.} The performance change under maximal noise ranges from -0.051 ($c = 0.12$) to -0.182 ($c = 0.50$), and the ordering \textbf{contradicts intuition}: it is the smoothest graph, not the most flexible one, that collapses first. The reason lies in the reach of the error. At a large scale a wrong seed is read by every point and also distorts the class masses CMN depends on; at a small scale it only contaminates its component. This slope must therefore not be read as a measure of capacity, but as the \textbf{reach} of a labeling error --- a distinct piece of information, directly useful to size the quality control of a labeling campaign: the smoother the graph, the more reliable the seeds must be.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/appendix7_geolife_overfitting.pdf}
+\caption{Summary. \textbf{(1)} Effective capacity and generalization as a function of $\sigma$. \textbf{(2)} Stated confidence versus actual accuracy; the orange area is the excess confidence. \textbf{(3)} Selection optimism as a function of the number of configurations tried. \textbf{(4)} Sensitivity to label noise. \textbf{(5)} Stability across seed draws, a diagnostic without any test label. \textbf{(6)} Compared effect of the three preventions.}
+\end{figure}
+

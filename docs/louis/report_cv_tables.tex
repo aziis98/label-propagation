@@ -1,0 +1,71 @@
+\section{Results}
+\label{sec:results}
+The numbers below are read directly from \file{results/metrics/appendix6\_*.csv}. Run mode: \texttt{default}, 5 outer folds, 3 inner folds, 2 labeling draws, seed 42.
+
+\subsection{Nested estimate and benefit of semi-supervision}
+\begin{center}\small
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+\textbf{Dataset} & $l$ & $|L|$ & \textbf{acc} & \textbf{bal\_acc} & \textbf{macro-F1} & \textbf{1-NN} & $\Delta$ \\
+\midrule
+Geolife\_bin & 10 & 10 & 0.720 & 0.720 $\pm$ 0.132 & 0.718 & 0.714 & $+0.005$ \\
+ & 50 & 50 & 0.788 & 0.789 $\pm$ 0.072 & 0.785 & 0.730 & $+0.059$ \\
+ & all & 1760 & 0.764 & 0.764 $\pm$ 0.064 & 0.762 & 0.786 & $-0.021$ \\
+\midrule
+Geolife\_4\_Balanced & 16 & 16 & 0.468 & 0.468 $\pm$ 0.098 & 0.459 & 0.397 & $+0.070$ \\
+ & 64 & 64 & 0.528 & 0.527 $\pm$ 0.093 & 0.515 & 0.477 & $+0.049$ \\
+ & all & 3200 & 0.533 & 0.534 $\pm$ 0.060 & 0.521 & 0.522 & $+0.012$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small $|L|$: mean size of the labeled set. $\Delta$: \texttt{bal\_acc} gap between the harmonic model and the supervised 1-NN trained on \emph{the same} labeled set. Standard deviations computed over (outer folds $\times$ labeling draws).
+
+\subsection{Cost of hyperparameter selection}
+\begin{center}\small
+\begin{tabular}{@{}llrrrll@{}}
+\toprule
+\textbf{Dataset} & $l$ & \textbf{nested} & \textbf{oracle} & \textbf{gap} & \textbf{modal config.} & \textbf{rule} \\
+\midrule
+Geolife\_bin & 10 & 0.720 & 0.848 & 0.128 & c=0.20|knn5 (20\%) & cmn (100\%) \\
+ & 50 & 0.789 & 0.833 & 0.044 & c=0.20|knn3 (30\%) & thresh (50\%) \\
+ & all & 0.764 & 0.827 & 0.063 & c=0.20|knn3 (40\%) & thresh (60\%) \\
+\midrule
+Geolife\_4\_Balanced & 16 & 0.468 & 0.554 & 0.086 & c=0.70|knn10 (20\%) & cmn (70\%) \\
+ & 64 & 0.527 & 0.573 & 0.046 & c=0.20|knn10 (30\%) & thresh (50\%) \\
+ & all & 0.534 & 0.601 & 0.067 & c=0.20|dense (40\%) & thresh (80\%) \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small \textbf{Oracle}: best outer score reachable by choosing the configuration directly on the test fold. The oracle $-$ nested \textbf{gap} is the direct measure of the selection bias: it is what one would wrongly grant oneself by reporting the maximum of a grid sweep. \textbf{Modal config.}: configuration most often selected by the inner loop, with its selection frequency.
+
+\subsection{Effect of the splitting protocol (frozen model)}
+\begin{center}\small
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Dataset} & $l$ & \textbf{Trajectories} & \textbf{Users} & \textbf{Point-wise} & \textbf{leak} \\
+\midrule
+Geolife\_bin & 10 & 0.714 & 0.645 & 0.728 & $+0.013$ \\
+ & 50 & 0.764 & 0.707 & 0.843 & $+0.079$ \\
+ & all & 0.752 & 0.708 & 0.960 & $+0.208$ \\
+\midrule
+Geolife\_4\_Balanced & 16 & 0.501 & 0.305 & 0.501 & $0.000$ \\
+ & 64 & 0.531 & 0.430 & 0.632 & $+0.101$ \\
+ & all & 0.567 & 0.460 & 0.849 & $+0.282$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent\small Identical model and labeling budget in the three columns: only the split changes. The \textbf{leak} column is the gap point-wise $-$ disjoint trajectories, i.e. the performance one grants oneself by ignoring the temporal correlation of the GPS points.
+
+\subsection{Reading the results}
+\textbf{The leak is the dominant effect.} Over the 6 (dataset $\times$ budget) combinations tested, the point-wise split overestimates \texttt{bal\_acc} by +0.114 on average, and by up to +0.282 (Geolife\_4\_Balanced, $l = \text{all}$). In other words, the scores obtained with a point-wise draw partly measure interpolation along already-seen tracks, not the ability to classify a new trip.
+
+\textbf{Benefit of semi-supervision at equal budget.} The harmonic model beats the supervised 1-NN in 5 cases out of 6, and stays below it in the others, by at most 0.021 (Geolife\_bin, $l = \text{all}$). The mean advantage, where it exists, is +0.039 of \texttt{bal\_acc}. It averages +0.046 at the restricted labeling budgets versus -0.005 when the whole training fold is labeled: the benefit of the geometry of the unlabeled points logically shrinks as the seeds multiply. It is however of the same order of magnitude as the standard deviation across folds, which calls for caution: with only 45 to 81 trajectories, cross-validation cannot establish a statistically significant superiority.
+
+\textbf{The selection bias is not negligible.} The mean gap between the oracle bound and the nested estimate is +0.072 of \texttt{bal\_acc} (maximum +0.128). This is exactly what one would grant oneself by reporting the best point of a grid sweep as if it were a generalization performance. This gap widens as the labeling budget shrinks, because the inner score then becomes very noisy and the selection less reliable.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/appendix6_geolife_cv_diagnostics.pdf}
+\caption{Cross-validation diagnostics. \textbf{Column 1}: mean inner score over the $(\sigma, \text{graph})$ grid, CMN rule, at the smallest budget; the red frame marks the optimum. \textbf{Column 2}: nested estimate as a function of the budget, with the oracle bound and the 1-NN reference. \textbf{Column 3}: the three splitting protocols with a frozen model --- the gap between the orange and blue bars is the leak.}
+\end{figure}
+
