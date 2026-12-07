@@ -48,3 +48,4 @@ Thumbs.db
 *.out
 docs/louis/rapport_cv.pdf
 docs/louis/rapport_overfitting.pdf
+cpp/*.so
