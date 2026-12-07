@@ -437,7 +437,7 @@ def _plot_phase6_knn_distance_fields(figures_dir: Path, l_seeds: int = 12) -> No
                     k_eff = min(k_val, len(X_L))
                     clf = KNeighborsClassifier(n_neighbors=k_eff, weights=weights, metric="euclidean")
                     clf.fit(X_L, y_L)
-                    probs = d["nn1_field"] if k_val == 1 else clf.predict_proba(grid_pts)[:, 1].reshape(xx.shape)
+                    probs = clf.predict_proba(grid_pts)[:, 1].reshape(xx.shape)
                     acc = accuracy_score(y_U, clf.predict(X_U)) * 100.0
                     dist_k = np.mean(d["sorted_dists"][:, :k_eff], axis=1).reshape(xx.shape)
                 else:
