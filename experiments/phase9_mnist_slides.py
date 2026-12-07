@@ -1,16 +1,16 @@
 """
-Phase 9: Clean Slide-Ready MNIST Balanced Comparison (Binary & 10-Class, n=2000).
+Phase 9: Clean Slide-Ready MNIST Balanced Comparison (Binary & 10-Class, n=2048).
 
-Compares 5 methods on balanced MNIST (n=2000) across exact powers-of-2 labeled budgets:
-  - Harmonic CMN (sigma-opt, 784D Adjoint)
+Compares 5 methods on balanced MNIST (n=2048) across exact powers-of-2 labeled budgets:
+  - Harmonic CMN (sigma-opt, 1D Isotropic Adjoint)
   - Harmonic CMN (fixed sigma)
-  - Nadaraya-Watson (RBF, same fixed sigma)
+  - Nadaraya-Watson (RBF, LOOCV-tuned sigma)
   - 1-NN
   - 5-NN (uniform)
 
 Outputs two slide-sized figures:
-  - results/figures/phase9_mnist_binary_vs_l.{png,pdf}     (l in [2, 4, 8, 16, 32, 64])
-  - results/figures/phase9_mnist_multiclass_vs_l.{png,pdf} (l in [16, 32, 64, 128, 256])
+  - results/figures/phase9_mnist_binary_vs_l.{png,pdf}     (l in [2..1024])
+  - results/figures/phase9_mnist_multiclass_vs_l.{png,pdf} (l in [16..1024])
 """
 
 from __future__ import annotations
@@ -66,16 +66,18 @@ SPECS: list[dict[str, Any]] = [
 METHODS: list[tuple[str, str, str, float]] = [
     ("Harmonic CMN (σ-opt)", "D-", "#1e3a8a", 2.2),
     ("Harmonic CMN (fixed σ)", "o--", "#3b82f6", 1.9),
-    ("Nadaraya-Watson", "s-.", "#d97706", 1.7),
+    ("Nadaraya-Watson (LOOCV σ)", "s-.", "#d97706", 1.7),
     ("1-NN", "^:", "#c0392b", 1.8),
     ("5-NN", "v:", "#2a9d8f", 1.6),
 ]
+
+NW_C_GRID = np.geomspace(0.02, 2.0, 41)
 
 
 @cached_step("Phase 9a (Compute Slide-Ready MNIST Balanced Curves)")
 def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> list[dict[str, Any]]:
     print("=" * 90)
-    print("PHASE 9: Balanced MNIST (n=2000) — Harmonic (σ-opt & fixed) vs NW, 1-NN, 5-NN")
+    print("PHASE 9: Balanced MNIST (n=2048) — Harmonic (σ-opt & fixed) vs NW (LOOCV σ), 1-NN, 5-NN")
     print("=" * 90)
 
     rows: list[dict[str, Any]] = []
@@ -99,7 +101,7 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
         print(f"\n--- {spec['title']} | d_med={d_med:.4f}, sigma_fix={sigma_fix:.4f} ---")
         solver = HarmonicSolver(sigma=sigma_fix, epsilon_reg=1e-10)
         W_fix = solver.build_weight_matrix(X)
-        nw = NadarayaWatsonClassifier(sigma=sigma_fix)
+        nw_sigma_grid = NW_C_GRID * d_med
         knn1 = KNNLocalAverageClassifier(k=1, weights="uniform")
         knn5 = KNNLocalAverageClassifier(k=5, weights="uniform")
 
@@ -146,8 +148,12 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
                     pred_opt = classes[np.argmax(f_tilde, axis=1)]
                 accs["Harmonic CMN (σ-opt)"].append(float(accuracy_score(y_U, pred_opt)))
 
-                # 3) NW, 1-NN, 5-NN
-                accs["Nadaraya-Watson"].append(
+                # 3) NW (LOOCV-tuned sigma), 1-NN, 5-NN
+                loocv = NadarayaWatsonClassifier.select_sigma_loocv(
+                    X_L, y_L, nw_sigma_grid, criterion="log_loss", classes=classes
+                )
+                nw = NadarayaWatsonClassifier(sigma=float(loocv["sigma_best"]))
+                accs["Nadaraya-Watson (LOOCV σ)"].append(
                     float(accuracy_score(y_U, nw.predict_from_split(X_L, y_L, X_U, decision_rule="thresh", classes=classes)))
                 )
                 accs["1-NN"].append(float(accuracy_score(y_U, knn1.predict_from_split(X_L, y_L, X_U))))
@@ -167,7 +173,7 @@ def _compute_phase9(metrics_dir: Path, n_trials: int = 3, seed: int = 42) -> lis
             print(
                 f"  l={l_val:3d} | Opt: {np.mean(accs['Harmonic CMN (σ-opt)'])*100:5.1f}% "
                 f"| Fix: {np.mean(accs['Harmonic CMN (fixed σ)'])*100:5.1f}% "
-                f"| NW: {np.mean(accs['Nadaraya-Watson'])*100:5.1f}% "
+                f"| NW(LOO): {np.mean(accs['Nadaraya-Watson (LOOCV σ)'])*100:5.1f}% "
                 f"| 1-NN: {np.mean(accs['1-NN'])*100:5.1f}% "
                 f"| 5-NN: {np.mean(accs['5-NN'])*100:5.1f}%"
             )
