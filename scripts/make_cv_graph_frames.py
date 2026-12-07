@@ -25,7 +25,7 @@ RED = "#dc2626"
 AMBER = "#d97706"
 
 
-def _build_random_two_cluster_graph(seed: int = 11) -> tuple[np.ndarray, np.ndarray, list[list[int]], np.ndarray]:
+def _build_random_two_cluster_graph(seed: int = 19) -> tuple[np.ndarray, np.ndarray, list[list[int]], np.ndarray]:
     """Build a clean, well-spaced 26-node geometric random graph with 3 stratified folds of L."""
     rng = np.random.default_rng(seed)
 
