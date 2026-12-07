@@ -427,13 +427,12 @@ def _plot_phase11(metrics_dir: Path, figures_dir: Path) -> None:
                 lw = 1.15
                 alp = 0.55
             else:
-                is_latest = (w == k_show - 1)
                 col = "#94a3b8"
-                lw = 1.35 if is_latest else 0.75
-                alp = 0.62 if is_latest else 0.22
+                lw = 1.15
+                alp = 0.48
             if len(pts) >= 2:
                 segs = np.stack([pts[:-1], pts[1:]], axis=1)
-                lc = LineCollection(segs, colors=col, linewidths=lw, alpha=alp, zorder=3 if (not is_final and w == k_show - 1) else 2)
+                lc = LineCollection(segs, colors=col, linewidths=lw, alpha=alp, zorder=2)
                 ax.add_collection(lc)
 
         # Highlight query start node
